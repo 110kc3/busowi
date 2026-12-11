@@ -3,6 +3,7 @@ package pl.busowi.app.ui
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -16,6 +17,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -45,50 +47,115 @@ import pl.busowi.core.routing.duration
 import java.time.Duration
 import java.time.Instant
 
+class PlannerState {
+    var originName by mutableStateOf<String?>(null)
+    var targetName by mutableStateOf<String?>(null)
+    var departAt by mutableStateOf<Instant?>(null)
+    var journeys by mutableStateOf<List<Journey>?>(null)
+    var planning by mutableStateOf(false)
+
+    fun swap() {
+        val origin = originName
+        originName = targetName
+        targetName = origin
+        journeys = null
+    }
+}
+
+private const val SEARCH_ALTERNATIVES = 4
+private val EARLIER_LOOKBACK: Duration = Duration.ofMinutes(90)
+
 @Composable
-fun PlannerScreen(timetable: Timetable, liveFeed: LiveFeed, modifier: Modifier) {
+fun PlannerScreen(timetable: Timetable, liveFeed: LiveFeed, state: PlannerState, navigator: Navigator, modifier: Modifier) {
     KeepLiveDataFresh(liveFeed)
     val liveState by liveFeed.state.collectAsStateWithLifecycle()
     val now by rememberNow()
-    var originName by rememberSaveable { mutableStateOf<String?>(null) }
-    var targetName by rememberSaveable { mutableStateOf<String?>(null) }
-    var journeys by remember { mutableStateOf<List<Journey>?>(null) }
-    var planning by remember { mutableStateOf(false) }
     val scope = rememberCoroutineScope()
     val snapshot = liveState.usableSnapshot(now)
+    val origin = state.originName?.let(timetable.search::group)
+    val target = state.targetName?.let(timetable.search::group)
 
-    LazyColumn(modifier.fillMaxSize(), contentPadding = androidx.compose.foundation.layout.PaddingValues(bottom = 24.dp)) {
+    fun search(from: Instant, merge: (List<Journey>, List<Journey>) -> List<Journey>) {
+        if (origin == null || target == null || state.planning) return
+        state.planning = true
+        scope.launch {
+            val found = withContext(Dispatchers.Default) {
+                timetable.planner.plan(origin.stopIds, target.stopIds, from, SEARCH_ALTERNATIVES)
+            }
+            state.journeys = merge(state.journeys.orEmpty(), found)
+            state.planning = false
+        }
+    }
+
+    LazyColumn(modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
         item {
-            StopPicker(stringResource(R.string.from), originName, timetable) { originName = it; journeys = null }
-            StopPicker(stringResource(R.string.to), targetName, timetable) { targetName = it; journeys = null }
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    StopPicker(stringResource(R.string.from), state.originName, timetable) { state.originName = it; state.journeys = null }
+                    StopPicker(stringResource(R.string.to), state.targetName, timetable) { state.targetName = it; state.journeys = null }
+                }
+                GlyphButton("⇅", stringResource(R.string.swap)) { state.swap() }
+            }
+            Row(
+                modifier = Modifier.padding(horizontal = 16.dp),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                DateTimeChip(state.departAt) { state.departAt = it; state.journeys = null }
+            }
             Button(
-                enabled = !planning && originName != null && targetName != null && originName != targetName,
-                onClick = {
-                    val origin = timetable.search.group(originName!!) ?: return@Button
-                    val target = timetable.search.group(targetName!!) ?: return@Button
-                    planning = true
-                    scope.launch {
-                        journeys = withContext(Dispatchers.Default) {
-                            timetable.planner.plan(origin.stopIds, target.stopIds, Instant.now())
-                        }
-                        planning = false
-                    }
-                },
+                enabled = !state.planning && origin != null && target != null && origin.name != target.name,
+                onClick = { search(state.departAt ?: Instant.now()) { _, found -> found } },
                 modifier = Modifier.fillMaxWidth().padding(16.dp),
-            ) { Text(stringResource(if (planning) R.string.planning else R.string.plan)) }
+            ) { Text(stringResource(if (state.planning) R.string.planning else R.string.plan)) }
             LiveBanner(liveState, now)
         }
-        val results = journeys
+        val results = state.journeys
         if (results != null && results.isEmpty()) item { HintText(stringResource(R.string.no_journeys)) }
-        items(results.orEmpty()) { journey -> JourneyCard(journey, snapshot) }
+        if (!results.isNullOrEmpty()) {
+            item {
+                TextButton(
+                    enabled = !state.planning,
+                    onClick = {
+                        val first = results.first().departure
+                        search(first.minus(EARLIER_LOOKBACK)) { existing, found ->
+                            mergeJourneys(found.filter { it.departure < first }.takeLast(3), existing)
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("↑ " + stringResource(R.string.earlier_journeys)) }
+            }
+        }
+        items(results.orEmpty()) { journey ->
+            JourneyCard(journey, snapshot) { leg ->
+                navigator.push(Screen.Trip(leg.tripId, leg.serviceDate, leg.boardingSequence))
+            }
+        }
+        if (!results.isNullOrEmpty()) {
+            item {
+                TextButton(
+                    enabled = !state.planning,
+                    onClick = {
+                        val last = results.last().departure
+                        search(last.plusSeconds(60)) { existing, found ->
+                            mergeJourneys(existing, found.filter { it.departure > last })
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                ) { Text("↓ " + stringResource(R.string.later_journeys)) }
+            }
+        }
     }
 }
+
+private fun mergeJourneys(first: List<Journey>, second: List<Journey>): List<Journey> =
+    (first + second).distinctBy { it.legs }.sortedBy { it.departure }
 
 @Composable
 private fun StopPicker(label: String, selected: String?, timetable: Timetable, onSelected: (String) -> Unit) {
     var query by rememberSaveable(selected) { mutableStateOf(selected.orEmpty()) }
     val suggestions = remember(query, selected) {
-        if (query == selected) emptyList() else timetable.search.search(query, limit = 6)
+        if (query == selected) emptyList() else timetable.search.search(query, limit = 10)
     }
     Column(Modifier.padding(horizontal = 16.dp, vertical = 4.dp)) {
         OutlinedTextField(
@@ -111,7 +178,7 @@ private fun StopPicker(label: String, selected: String?, timetable: Timetable, o
 }
 
 @Composable
-private fun JourneyCard(journey: Journey, snapshot: RealtimeSnapshot?) {
+private fun JourneyCard(journey: Journey, snapshot: RealtimeSnapshot?, onOpenRide: (RideLeg) -> Unit) {
     Card(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
         Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -126,7 +193,7 @@ private fun JourneyCard(journey: Journey, snapshot: RealtimeSnapshot?) {
             HorizontalDivider()
             journey.legs.forEach { leg ->
                 when (leg) {
-                    is RideLeg -> RideLegRow(leg, snapshot)
+                    is RideLeg -> RideLegRow(leg, snapshot) { onOpenRide(leg) }
                     is WalkLeg -> Text(
                         stringResource(R.string.walk_to, leg.to.name, Duration.between(leg.departure, leg.arrival).toMinutes().toInt().coerceAtLeast(1)),
                         style = MaterialTheme.typography.bodySmall,
@@ -139,10 +206,14 @@ private fun JourneyCard(journey: Journey, snapshot: RealtimeSnapshot?) {
 }
 
 @Composable
-private fun RideLegRow(leg: RideLeg, snapshot: RealtimeSnapshot?) {
+private fun RideLegRow(leg: RideLeg, snapshot: RealtimeSnapshot?, onClick: () -> Unit) {
     val status = if (snapshot == null) LiveStatus.Scheduled
     else DelayResolver.statusAt(leg.realtimeTripId?.let { snapshot.trips[it] }, leg.boardingSequence)
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(10.dp),
+        modifier = Modifier.fillMaxWidth().clickable(onClick = onClick).padding(vertical = 4.dp),
+    ) {
         RouteBadge(leg.route)
         Column(Modifier.weight(1f)) {
             Text("${clock(leg.departure)} ${leg.from.name} (${leg.from.code})", fontWeight = FontWeight.Medium)

@@ -34,6 +34,18 @@ class RealPackageTest {
                 board.take(5).forEach { println("  ${it.departure.route.shortName} ${it.departure.headsign} scheduled ${it.scheduled} status ${it.status}") }
                 println("Realtime trips ${snapshot.trips.size}, live departures on board ${board.count { it.status !is pl.busowi.core.realtime.LiveStatus.Scheduled }}")
             }
+            val lines = pl.busowi.core.search.RouteCatalog(repository.routes())
+            println("Lines ${lines.all.size}, first ${lines.all.take(8).map { it.style.shortName }}, search 8 -> ${lines.search("8").take(6).map { it.style.shortName }}")
+            val line = lines.search("1").first()
+            val variants = repository.routeVariants(line.id)
+            println("Line ${line.style.shortName} variants ${variants.map { "${it.direction}:${it.headsign}:${it.tripCount}:${it.stops.size}" }}")
+            val trip = repository.tripDetails(departures.first().tripId, departures.first().serviceDate)!!
+            println("Trip ${trip.route.shortName} -> ${trip.headsign} stops ${trip.stops.size} first ${trip.stops.first().stop.name} last ${trip.stops.last().stop.name}")
+            val timetable = repository.routeDeparturesOn(line.id, variants.first().stops.first().id, info.firstDate)
+            println("Line ${line.style.shortName} timetable departures ${timetable.size}")
+            println("Search 'plac' -> ${search.search("plac").size}, nearby Rynek ${search.nearby(50.2590, 19.0220, 3).map { it.group.name + " " + it.metres }}")
+            val wide = repository.departuresBetween(rynek.stopIds, now.minusSeconds(3600), now.plusSeconds(6 * 3600))
+            println("Rynek wide window departures ${wide.size}")
             val planner = JourneyPlanner(repository, stops)
             val loadMillis = measureTimeMillis { planner.connectionsFor(info.firstDate) }
             val origin = search.search("gliwice centrum przesiadkowe").first()

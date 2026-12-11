@@ -37,20 +37,33 @@ class TimetableRepository(private val database: SqlDatabase) {
         from: Instant,
         window: Duration = Duration.ofHours(3),
         limit: Int = 120,
+    ): List<ScheduledDeparture> =
+        departuresBetween(stopIds, from.minusSeconds(DEPARTED_GRACE_SECONDS.toLong()), from.plus(window), limit)
+
+    fun departuresBetween(
+        stopIds: Collection<Int>,
+        start: Instant,
+        end: Instant,
+        limit: Int = 400,
     ): List<ScheduledDeparture> {
-        if (stopIds.isEmpty()) return emptyList()
-        val today = serviceDateAt(from)
-        val earliest = Duration.ofSeconds(DEPARTED_GRACE_SECONDS.toLong())
-        return listOf(today.minusDays(1), today)
+        if (stopIds.isEmpty() || end < start) return emptyList()
+        val firstDate = serviceDateAt(start).minusDays(1)
+        val lastDate = serviceDateAt(end)
+        return generateSequence(firstDate) { it.plusDays(1) }
+            .takeWhile { !it.isAfter(lastDate) }
             .flatMap { date ->
-                val start = secondsSinceServiceDayStart(date, from.minus(earliest))
-                val end = secondsSinceServiceDayStart(date, from.plus(window))
-                if (end < 0 || start > 2 * SECONDS_PER_DAY) emptyList()
-                else departuresOn(date, stopIds, start, end, limit)
+                val startSeconds = secondsSinceServiceDayStart(date, start)
+                val endSeconds = secondsSinceServiceDayStart(date, end)
+                if (endSeconds < 0 || startSeconds > 2 * SECONDS_PER_DAY) emptyList()
+                else departuresOn(date, stopIds, startSeconds, endSeconds, limit, routeId = null)
             }
-            .sortedBy { secondsSinceServiceDayStart(today, it.instant()) }
+            .sortedBy { it.instant() }
             .take(limit)
+            .toList()
     }
+
+    fun routeDeparturesOn(routeId: Int, stopId: Int, date: LocalDate): List<ScheduledDeparture> =
+        departuresOn(date, listOf(stopId), 0, 2 * SECONDS_PER_DAY, 1000, routeId)
 
     private fun departuresOn(
         date: LocalDate,
@@ -58,9 +71,11 @@ class TimetableRepository(private val database: SqlDatabase) {
         startSeconds: Int,
         endSeconds: Int,
         limit: Int,
+        routeId: Int?,
     ): List<ScheduledDeparture> {
         val day = date.toGtfsInt()
         val placeholders = stopIds.joinToString(",") { "?" }
+        val routeFilter = if (routeId == null) "" else "and t.route = ?"
         val sql = """
             select t.id, r.short_name, r.type, r.color, r.text_color, t.headsign, ps.stop, ps.seq,
                    t.start_time + ps.departure_offset as departure,
@@ -74,10 +89,12 @@ class TimetableRepository(private val database: SqlDatabase) {
               and ps.pickup_type != 1
               and ps.seq < p.stop_count - 1
               and t.start_time + ps.departure_offset between ? and ?
+              $routeFilter
             order by departure
             limit ?
         """.trimIndent()
-        val args = listOf<Any>(day, day) + stopIds.toList() + listOf(startSeconds, endSeconds, limit)
+        val args = listOf<Any>(day, day) + stopIds.toList() + listOf(startSeconds, endSeconds) +
+            listOfNotNull(routeId) + listOf(limit)
         return database.query(sql, args) {
             ScheduledDeparture(
                 tripId = it.int(0),
@@ -90,6 +107,84 @@ class TimetableRepository(private val database: SqlDatabase) {
                 realtimeTripId = it.stringOrNull(9),
             )
         }
+    }
+
+    fun routes(): List<Route> =
+        database.query("select id, short_name, type, color, text_color, long_name from routes") {
+            Route(it.int(0), RouteStyle(it.string(1), it.int(2), it.string(3), it.string(4)), it.string(5))
+        }
+
+    fun routeVariants(routeId: Int): List<RouteVariant> {
+        val variants = database.query(
+            """
+            select t.pattern, min(t.direction), max(t.headsign), count(*) as trip_count
+            from trips t
+            where t.route = ?
+            group by t.pattern
+            order by min(t.direction), trip_count desc
+            """.trimIndent(),
+            listOf(routeId),
+        ) { Triple(it.int(0), it.int(1), it.string(2)) to it.int(3) }
+        return variants
+            .map { (head, count) -> RouteVariant(head.first, head.second, head.third, count, patternStops(head.first)) }
+            .groupBy { it.direction to it.stops.map(Stop::id) }
+            .values
+            .map { same -> same.first().copy(tripCount = same.sumOf { it.tripCount }) }
+            .sortedWith(compareBy<RouteVariant>({ it.direction }, { -it.tripCount }))
+    }
+
+    private fun patternStops(pattern: Int): List<Stop> =
+        database.query(
+            """
+            select s.id, s.name, s.code, s.lat, s.lon
+            from pattern_stops ps join stops s on s.id = ps.stop
+            where ps.pattern = ?
+            order by ps.seq
+            """.trimIndent(),
+            listOf(pattern),
+        ) { Stop(it.int(0), it.string(1), it.string(2), it.double(3), it.double(4)) }
+
+    fun tripDetails(tripId: Int, date: LocalDate): TripDetails? {
+        val header = database.query(
+            """
+            select r.short_name, r.type, r.color, r.text_color, t.headsign, t.route
+            from trips t join routes r on r.id = t.route
+            where t.id = ?
+            """.trimIndent(),
+            listOf(tripId),
+        ) { RouteStyle(it.string(0), it.int(1), it.string(2), it.string(3)) to (it.string(4) to it.int(5)) }
+            .firstOrNull() ?: return null
+        val stops = database.query(
+            """
+            select ps.seq, s.id, s.name, s.code, s.lat, s.lon,
+                   t.start_time + ps.arrival_offset, t.start_time + ps.departure_offset,
+                   ps.pickup_type, ps.drop_off_type
+            from trips t
+            join pattern_stops ps on ps.pattern = t.pattern
+            join stops s on s.id = ps.stop
+            where t.id = ?
+            order by ps.seq
+            """.trimIndent(),
+            listOf(tripId),
+        ) {
+            TripStop(
+                sequence = it.int(0),
+                stop = Stop(it.int(1), it.string(2), it.string(3), it.double(4), it.double(5)),
+                arrivalSeconds = it.int(6),
+                departureSeconds = it.int(7),
+                pickupType = it.int(8),
+                dropOffType = it.int(9),
+            )
+        }
+        return TripDetails(
+            tripId = tripId,
+            serviceDate = date,
+            route = header.first,
+            routeId = header.second.second,
+            headsign = header.second.first,
+            realtimeTripId = realtimeTripId(tripId, date),
+            stops = stops,
+        )
     }
 
     fun tripSummaries(tripIds: Collection<Int>): Map<Int, TripSummary> {

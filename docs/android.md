@@ -32,6 +32,28 @@ JVM 17 bytecode without a Gradle toolchain. The optional variables run
   `CursorFactory`), because arithmetic comparisons in SQLite would misbehave with
   string arguments.
 
+## Screens
+
+- **Stops**: search by stop name or line number (up to 100 stops, plus matching
+  lines), nearby stops from the phone's location, favourites.
+- **Stop board**: live departures with countdowns. "Earlier" adds an hour of past
+  departures (greyed once gone), "Later" adds 3 hours, and the clock chip jumps
+  to any date and time. Line chips filter the board. The map button opens the
+  stop in any installed maps app (`geo:` intent).
+- **Trip**: every stop of one trip with scheduled and expected times. Passed
+  stops are greyed and the next stop is marked. Opened from a board, a planner
+  ride or a line timetable.
+- **Lines**: all lines, trams first, then natural number order. A line shows its
+  route variants (patterns with identical stops are merged), a swap-direction
+  button and the stop list. Each stop opens a full-day timetable grouped by hour,
+  with a date picker.
+- **Planner**: from and to with a swap button, departure date and time, and
+  earlier or later connections. Tapping a ride opens the trip.
+
+Navigation is a small saveable back stack (`Navigator`). The system back button
+pops it, and switching tabs clears it. Planner results live in `PlannerState`,
+so they survive opening a trip.
+
 ## Live delays
 
 - `RealtimeClient` downloads `tripUpdates` (about 90 KB of protobuf). A small
@@ -64,7 +86,8 @@ JVM 17 bytecode without a Gradle toolchain. The optional variables run
   previous-day trips running after midnight that started at or after 20:00.
 - Walking transfers go to stops within 400 m, at 1.2 m/s with a 1.25 detour
   factor. Changing vehicles needs 60 s.
-- Three options: after each result the search repeats from just after the
+- Four options per search; "earlier" searches from 90 minutes before the first
+  result, "later" from just after the last one. After each result the search repeats from just after the
   previous first departure. A later option with the same arrival replaces the
   earlier one.
 - Measured on the Pi 5 with the 2026-12-11 package: 569k connections load in
@@ -77,5 +100,5 @@ JVM 17 bytecode without a Gradle toolchain. The optional variables run
 ## Not yet built
 
 Offline map (MapLibre, with the `map-silesia` PMTiles plus style, fonts and
-sprites), choosing a departure time in the planner, home-screen widget, and
-release signing.
+sprites), live vehicle positions, service alerts, arrive-by planning, home-screen
+widget, and release signing.

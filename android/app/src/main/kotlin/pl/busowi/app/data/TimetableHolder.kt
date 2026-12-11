@@ -13,6 +13,7 @@ import pl.busowi.core.data.PackageInfo
 import pl.busowi.core.data.SUPPORTED_SCHEMA_VERSION
 import pl.busowi.core.data.TimetableRepository
 import pl.busowi.core.routing.JourneyPlanner
+import pl.busowi.core.search.RouteCatalog
 import pl.busowi.core.search.StopSearch
 import pl.busowi.core.update.InstallResult
 import pl.busowi.core.update.PackageInstaller
@@ -24,6 +25,7 @@ class Timetable(private val database: AndroidSqlDatabase) {
     val repository = TimetableRepository(database)
     val info: PackageInfo = repository.packageInfo()
     val search = StopSearch(repository.stops())
+    val lines = RouteCatalog(repository.routes())
     val planner = JourneyPlanner(repository, search.groups.flatMap { it.stops })
 
     fun close() = database.close()

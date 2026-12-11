@@ -40,3 +40,32 @@ data class PackageInfo(
     val firstDate: LocalDate,
     val lastDate: LocalDate,
 )
+
+data class Route(val id: Int, val style: RouteStyle, val longName: String)
+
+data class RouteVariant(
+    val pattern: Int,
+    val direction: Int,
+    val headsign: String,
+    val tripCount: Int,
+    val stops: List<Stop>,
+)
+
+data class TripStop(
+    val sequence: Int,
+    val stop: Stop,
+    val arrivalSeconds: Int,
+    val departureSeconds: Int,
+    val pickupType: Int,
+    val dropOffType: Int,
+)
+
+data class TripDetails(
+    val tripId: Int,
+    val serviceDate: LocalDate,
+    val route: RouteStyle,
+    val routeId: Int,
+    val headsign: String,
+    val realtimeTripId: String?,
+    val stops: List<TripStop>,
+)

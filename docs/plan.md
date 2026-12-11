@@ -36,10 +36,24 @@ live delays that keep updating, pulled forward from Phase 3.
 - [x] Live delays on the board and in the planner, polled every 20 s, with a
   "scheduled only" banner when offline or stale.
 - [x] Trip planner (CSA) with walking transfers between nearby stops.
-- [ ] First green Android CI build and an install test on a phone.
+- [x] First green Android CI build (`a65d650`) and an install test on the owner's
+  phone (2026-12-11: timetable download works).
+- [x] Owner feedback 2026-12-11, first parity batch with the common GZM apps:
+  - stop board can go earlier and later, or jump to any date and time; past
+    departures stay visible, greyed;
+  - line filter on the board;
+  - tapping a departure or a planner ride opens the whole trip with live
+    progress (passed stops, next stop, expected times);
+  - Lines tab: every line, both directions with a swap button, route variants,
+    and a full-day timetable for each stop;
+  - search shows up to 100 stops plus matching lines; mid-word matches count;
+  - nearby stops from the phone's location;
+  - open a stop in another maps app;
+  - planner: swap from and to, choose date and time, earlier and later connections.
+- [ ] Parity batch 2: map with stops and live vehicle positions, service alerts,
+  arrive-by planning, fewer pointless changes, departure reminders.
 - [ ] Offline map (MapLibre + `map-silesia` PMTiles, about 137 MB at zoom 15:
   optional download, consider zoom 14).
-- [ ] Planner: choose the departure time; fewer pointless changes.
 - [ ] Gate: departures match ZTM in spot checks; the planner is fast on a cheap phone.
 
 ## Phase 3: Live data and widget

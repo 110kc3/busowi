@@ -45,16 +45,21 @@ object LiveBoard {
     private val SCHEDULED_GRACE: Duration = Duration.ofMinutes(1)
     private val LIVE_GRACE: Duration = Duration.ofSeconds(30)
 
-    fun build(departures: List<ScheduledDeparture>, snapshot: RealtimeSnapshot?, now: Instant): List<LiveDeparture> =
+    fun build(
+        departures: List<ScheduledDeparture>,
+        snapshot: RealtimeSnapshot?,
+        now: Instant,
+        keepPast: Boolean = false,
+    ): List<LiveDeparture> =
         departures
             .map { departure ->
                 val update = departure.realtimeTripId?.let { snapshot?.trips?.get(it) }
                 LiveDeparture(departure, if (snapshot == null) LiveStatus.Scheduled else DelayResolver.statusAt(update, departure.sequence))
             }
-            .filter { isUpcoming(it, now) }
-            .sortedBy { it.expected }
+            .filter { keepPast || isUpcoming(it, now) }
+            .sortedBy { if (keepPast) it.scheduled else it.expected }
 
-    private fun isUpcoming(departure: LiveDeparture, now: Instant): Boolean = when (departure.status) {
+    fun isUpcoming(departure: LiveDeparture, now: Instant): Boolean = when (departure.status) {
         LiveStatus.Departed -> false
         is LiveStatus.Live -> departure.expected >= now.minus(LIVE_GRACE)
         else -> departure.scheduled >= now.minus(SCHEDULED_GRACE)

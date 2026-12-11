@@ -1,0 +1,90 @@
+package pl.busowi.core
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import pl.busowi.core.Fixtures.ALPHA
+import pl.busowi.core.Fixtures.BETA
+import pl.busowi.core.Fixtures.MONDAY
+import pl.busowi.core.Fixtures.at
+import pl.busowi.core.data.TimetableRepository
+import pl.busowi.core.data.instant
+import pl.busowi.core.realtime.LiveBoard
+import pl.busowi.core.realtime.LiveStatus
+import pl.busowi.core.realtime.LiveTrip
+import pl.busowi.core.realtime.RealtimeSnapshot
+import pl.busowi.core.realtime.StopTimeUpdate
+import pl.busowi.core.realtime.TripUpdate
+import pl.busowi.core.search.RouteCatalog
+import pl.busowi.core.search.StopSearch
+
+class BrowsingTest {
+    private val repository = TimetableRepository(Fixtures.network())
+
+    @Test
+    fun departuresBetweenCoversPastAndFutureWindows() {
+        val past = repository.departuresBetween(setOf(ALPHA), at(7, 0), at(8, 30))
+        assertEquals(listOf(at(8, 0)), past.map { it.instant() })
+        val later = repository.departuresBetween(setOf(ALPHA), at(8, 30), at(23, 59))
+        assertEquals(listOf(at(9, 0)), later.map { it.instant() })
+    }
+
+    @Test
+    fun keepPastShowsDepartedServicesOnTheBoard() {
+        val departures = repository.departuresBetween(setOf(ALPHA), at(7, 0), at(10, 0))
+        assertEquals(1, LiveBoard.build(departures, null, at(8, 30)).size)
+        assertEquals(2, LiveBoard.build(departures, null, at(8, 30), keepPast = true).size)
+    }
+
+    @Test
+    fun tripDetailsListEveryStopWithTimes() {
+        val trip = repository.tripDetails(0, MONDAY)!!
+        assertEquals("10", trip.route.shortName)
+        assertEquals("1_100", trip.realtimeTripId)
+        assertEquals(listOf("Alpha", "Beta", "Gamma"), trip.stops.map { it.stop.name })
+        assertEquals(8 * 3600 + 300, trip.stops[1].departureSeconds)
+        assertNull(repository.tripDetails(99, MONDAY))
+    }
+
+    @Test
+    fun liveTripMarksPassedStopsAndAppliesDelays() {
+        val trip = repository.tripDetails(0, MONDAY)!!
+        val snapshot = RealtimeSnapshot(
+            at(8, 4),
+            mapOf("1_100" to TripUpdate("1_100", false, null, listOf(StopTimeUpdate(1, 120, 120, false, false)))),
+        )
+        val stops = LiveTrip.build(trip, snapshot, at(8, 4))
+        assertTrue(stops[0].passed)
+        assertFalse(stops[1].passed)
+        assertEquals(LiveStatus.Live(120), stops[1].status)
+        assertEquals(at(8, 7), stops[1].expectedDeparture)
+        assertEquals(1, LiveTrip.nextStopIndex(stops))
+    }
+
+    @Test
+    fun routeTimetableAndVariants() {
+        val departures = repository.routeDeparturesOn(0, BETA, MONDAY)
+        assertEquals(listOf(at(8, 5), at(9, 5), at(1, 35, MONDAY.plusDays(1))), departures.map { it.instant() })
+        val variants = repository.routeVariants(0)
+        assertEquals(1, variants.size)
+        assertEquals(3, variants.single().tripCount)
+        assertEquals(listOf("Alpha", "Beta", "Gamma"), variants.single().stops.map { it.name })
+    }
+
+    @Test
+    fun routeCatalogSortsNaturallyAndSearchesByPrefix() {
+        val catalog = RouteCatalog(repository.routes())
+        assertEquals(listOf("20", "10"), catalog.all.map { it.style.shortName })
+        assertEquals(listOf("10"), catalog.search("1").map { it.style.shortName })
+    }
+
+    @Test
+    fun nearbyGroupsAreSortedByDistance() {
+        val search = StopSearch(repository.stops())
+        val nearby = search.nearby(50.2601, 19.0)
+        assertEquals("Beta", nearby.first().group.name)
+        assertTrue(nearby.first().metres < 30)
+    }
+}
