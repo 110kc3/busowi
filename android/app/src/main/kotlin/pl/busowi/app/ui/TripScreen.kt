@@ -18,6 +18,9 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.Route
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +35,6 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -52,7 +54,6 @@ import pl.busowi.core.realtime.LiveTripStop
 @Composable
 fun TripScreen(screen: Screen.Trip, timetable: Timetable, liveFeed: LiveFeed, navigator: Navigator, modifier: Modifier) {
     KeepLiveDataFresh(liveFeed)
-    val context = LocalContext.current
     val liveState by liveFeed.state.collectAsStateWithLifecycle()
     val now by rememberNow()
     val details by produceState<TripDetails?>(null, screen, timetable) {
@@ -68,14 +69,19 @@ fun TripScreen(screen: Screen.Trip, timetable: Timetable, liveFeed: LiveFeed, na
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.clickable { navigator.push(Screen.Line(trip.routeId)) },
                     ) {
-                        RouteBadge(trip.route)
+                        RouteBadge(trip.route, large = true)
                         TitleText("→ ${trip.headsign}")
                     }
                 }
             },
             navigator = navigator,
         ) {
-            if (trip != null) GlyphButton("🚌", stringResource(R.string.show_line)) { navigator.push(Screen.Line(trip.routeId)) }
+            if (trip != null) {
+                ActionIcon(Icons.Filled.Map, stringResource(R.string.show_on_map)) {
+                    navigator.push(Screen.TripMap(trip.tripId, trip.serviceDate))
+                }
+                ActionIcon(Icons.Filled.Route, stringResource(R.string.show_line)) { navigator.push(Screen.Line(trip.routeId)) }
+            }
         }
         LiveBanner(liveState, now)
         if (trip == null) {
@@ -85,12 +91,19 @@ fun TripScreen(screen: Screen.Trip, timetable: Timetable, liveFeed: LiveFeed, na
         val stops = remember(trip, liveState, now) { LiveTrip.build(trip, liveState.usableSnapshot(now), now) }
         val nextIndex = remember(stops) { LiveTrip.nextStopIndex(stops) }
         val highlightIndex = stops.indexOfFirst { it.stop.sequence == screen.highlightSequence }
-        Text(
-            "${longDate(trip.serviceDate)} · ${stringResource(R.string.trip_stops, stops.size)}",
-            style = MaterialTheme.typography.labelLarge,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
-        )
+        Row(
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Text(
+                "${longDate(trip.serviceDate)} · ${stringResource(R.string.trip_stops, stops.size)}",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.weight(1f),
+            )
+            nextIndex?.let { stops[it].status }?.takeIf { it is LiveStatus.Live || it == LiveStatus.Canceled }?.let { StatusLabel(it) }
+        }
         val listState = rememberLazyListState()
         var scrolled by rememberSaveable { mutableStateOf(false) }
         LaunchedEffect(stops.isNotEmpty()) {
@@ -109,7 +122,6 @@ fun TripScreen(screen: Screen.Trip, timetable: Timetable, liveFeed: LiveFeed, na
                     highlighted = index == highlightIndex,
                     isNext = index == nextIndex,
                     onOpenStop = { navigator.push(Screen.StopBoard(stop.stop.stop.name)) },
-                    onOpenMap = { openInMaps(context, stop.stop.stop) },
                 )
             }
         }
@@ -124,7 +136,6 @@ private fun TripStopRow(
     highlighted: Boolean,
     isNext: Boolean,
     onOpenStop: () -> Unit,
-    onOpenMap: () -> Unit,
 ) {
     val lineColor = if (stop.passed) MaterialTheme.colorScheme.outlineVariant else MaterialTheme.colorScheme.primary
     val background = if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent
@@ -133,7 +144,7 @@ private fun TripStopRow(
             .fillMaxWidth()
             .background(background)
             .clickable(onClick = onOpenStop)
-            .height(56.dp)
+            .height(60.dp)
             .padding(horizontal = 16.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -181,6 +192,5 @@ private fun TripStopRow(
             }
         }
         if (!stop.passed && stop.status != LiveStatus.Departed && stop.status != LiveStatus.Scheduled) StatusLabel(stop.status)
-        GlyphButton("🗺", stringResource(R.string.open_in_maps), onOpenMap)
     }
 }

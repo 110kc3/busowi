@@ -109,6 +109,23 @@ class TimetableRepository(private val database: SqlDatabase) {
         }
     }
 
+    fun patternRoutes(): Map<Int, Set<Int>> {
+        val result = HashMap<Int, MutableSet<Int>>()
+        database.forEachRow("select distinct pattern, route from trips") { row ->
+            result.getOrPut(row.int(0)) { HashSet() }.add(row.int(1))
+        }
+        return result
+    }
+
+    fun patternsAt(stopIds: Collection<Int>): List<Int> {
+        if (stopIds.isEmpty()) return emptyList()
+        val placeholders = stopIds.joinToString(",") { "?" }
+        return database.query(
+            "select distinct pattern from pattern_stops where stop in ($placeholders) and pickup_type != 1",
+            stopIds.toList(),
+        ) { it.int(0) }
+    }
+
     fun routes(): List<Route> =
         database.query("select id, short_name, type, color, text_color, long_name from routes") {
             Route(it.int(0), RouteStyle(it.string(1), it.int(2), it.string(3), it.string(4)), it.string(5))
@@ -202,6 +219,30 @@ class TimetableRepository(private val database: SqlDatabase) {
         }.associateBy { it.tripId }
     }
 
+    fun vehicleTrips(realtimeTripIds: Collection<String>, dates: List<LocalDate>): Map<String, VehicleTrip> {
+        if (realtimeTripIds.isEmpty()) return emptyMap()
+        val result = HashMap<String, VehicleTrip>()
+        dates.forEach { date ->
+            realtimeTripIds.filter { it !in result }.chunked(500).forEach { chunk ->
+                val placeholders = chunk.joinToString(",") { "?" }
+                database.forEachRow(
+                    """
+                    select tr.realtime_trip_id, t.id, r.short_name, r.type, r.color, r.text_color, t.headsign
+                    from trip_realtime tr
+                    join trips t on t.id = tr.trip
+                    join routes r on r.id = t.route
+                    where tr.date = ? and tr.realtime_trip_id in ($placeholders)
+                    """.trimIndent(),
+                    listOf<Any>(date.toGtfsInt()) + chunk,
+                ) { row ->
+                    val summary = TripSummary(row.int(1), RouteStyle(row.string(2), row.int(3), row.string(4), row.string(5)), row.string(6))
+                    result[row.string(0)] = VehicleTrip(row.string(0), date, summary)
+                }
+            }
+        }
+        return result
+    }
+
     fun realtimeTripId(tripId: Int, date: LocalDate): String? =
         database.query(
             "select realtime_trip_id from trip_realtime where trip = ? and date = ?",
@@ -225,6 +266,8 @@ class TimetableRepository(private val database: SqlDatabase) {
         )
     }
 }
+
+data class VehicleTrip(val realtimeTripId: String, val serviceDate: LocalDate, val summary: TripSummary)
 
 data class TripSummary(val tripId: Int, val route: RouteStyle, val headsign: String)
 

@@ -87,4 +87,11 @@ class BrowsingTest {
         assertEquals("Beta", nearby.first().group.name)
         assertTrue(nearby.first().metres < 30)
     }
+
+    @Test
+    fun stopLinesListRoutesServingAStop() {
+        val lines = pl.busowi.core.data.StopLines(repository)
+        assertEquals(listOf("10"), lines.linesAt(setOf(ALPHA)).map { it.shortName })
+        assertEquals(listOf("20", "10"), lines.linesAt(setOf(BETA, Fixtures.BETA_PLATFORM_TWO)).map { it.shortName })
+    }
 }

@@ -1,6 +1,19 @@
 package pl.busowi.app.ui
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.DepartureBoard
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.SwapHoriz
+import androidx.compose.material3.Icon
+import androidx.compose.ui.graphics.Color
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -41,6 +54,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import pl.busowi.app.R
 import pl.busowi.app.data.Timetable
+import pl.busowi.core.data.Route
 import pl.busowi.core.data.RouteVariant
 import pl.busowi.core.data.ScheduledDeparture
 import pl.busowi.core.data.instant
@@ -49,29 +63,45 @@ import pl.busowi.core.time.serviceDateAt
 import java.time.Instant
 import java.time.LocalDate
 
+private enum class LineGroup(val title: Int) { TRAM(R.string.trams), TROLLEYBUS(R.string.trolleybuses), METRO(R.string.metrolines), BUS(R.string.buses), NIGHT(R.string.night_lines), OTHER(R.string.other_lines) }
+
+private fun groupOf(route: Route): LineGroup {
+    val name = route.style.shortName.uppercase()
+    return when {
+        route.style.type == 0 -> LineGroup.TRAM
+        route.style.type == 11 -> LineGroup.TROLLEYBUS
+        name.startsWith("N") -> LineGroup.NIGHT
+        name.startsWith("M") && name.drop(1).all(Char::isDigit) -> LineGroup.METRO
+        name.isNotEmpty() && name.all(Char::isDigit) -> LineGroup.BUS
+        else -> LineGroup.OTHER
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LinesScreen(timetable: Timetable, navigator: Navigator, modifier: Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
-    val routes = remember(query, timetable) {
-        if (query.isBlank()) timetable.lines.all else timetable.lines.search(query, limit = Int.MAX_VALUE)
+    val grouped = remember(query, timetable) {
+        val routes = if (query.isBlank()) timetable.lines.all else timetable.lines.search(query, limit = Int.MAX_VALUE)
+        routes.groupBy(::groupOf).toSortedMap()
     }
     Column(modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(stringResource(R.string.search_lines)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-        )
-        LazyColumn {
-            if (routes.isEmpty()) item { HintText(stringResource(R.string.no_lines)) }
-            items(routes, key = { it.id }) { route ->
-                ListItem(
-                    leadingContent = { RouteBadge(route.style) },
-                    headlineContent = { Text(route.longName, maxLines = 2, overflow = TextOverflow.Ellipsis) },
-                    modifier = Modifier.clickable { navigator.push(Screen.Line(route.id)) },
-                )
-                HorizontalDivider()
+        SearchField(query, { query = it }, stringResource(R.string.search_lines))
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
+            if (grouped.isEmpty()) item { HintText(stringResource(R.string.no_lines)) }
+            grouped.forEach { (group, routes) ->
+                item(key = group.name) {
+                    SectionTitle(stringResource(group.title))
+                    FlowRow(
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        routes.forEach { route ->
+                            RouteBadge(route.style, Modifier.clickable { navigator.push(Screen.Line(route.id)) }, large = true)
+                        }
+                    }
+                }
             }
         }
     }
@@ -90,15 +120,15 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
         BackTopBar(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    route?.let { RouteBadge(it.style) }
-                    TitleText(route?.longName.orEmpty())
+                    route?.let { RouteBadge(it.style, large = true) }
+                    TitleText(loaded.getOrNull(selected)?.let { "→ ${it.headsign}" } ?: route?.longName.orEmpty())
                 }
             },
             navigator = navigator,
         ) {
             val current = loaded.getOrNull(selected)
             if (current != null && loaded.any { it.direction != current.direction }) {
-                GlyphButton("⇄", stringResource(R.string.swap)) {
+                ActionIcon(Icons.Filled.SwapHoriz, stringResource(R.string.swap)) {
                     chosen = loaded.indexOfFirst { it.direction != current.direction }
                 }
             }
@@ -123,15 +153,43 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
         }
         LazyColumn(Modifier.fillMaxSize()) {
             itemsIndexed(variant.stops, key = { index, stop -> "$index-${stop.id}" }) { index, stop ->
-                ListItem(
-                    leadingContent = { Text("${index + 1}", color = MaterialTheme.colorScheme.onSurfaceVariant) },
-                    headlineContent = {
-                        Text(stop.name, fontWeight = if (stop.id == screen.focusStopId) FontWeight.Bold else FontWeight.Normal)
-                    },
-                    supportingContent = { Text(stringResource(R.string.platform, stop.code)) },
-                    modifier = Modifier.clickable { navigator.push(Screen.LineTimetable(screen.routeId, stop.id)) },
-                )
-                HorizontalDivider()
+                val color = route?.let { routeColor(it.style) } ?: MaterialTheme.colorScheme.primary
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { navigator.push(Screen.LineTimetable(screen.routeId, stop.id)) }
+                        .height(56.dp)
+                        .padding(horizontal = 16.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp),
+                ) {
+                    Box(Modifier.width(18.dp).fillMaxHeight(), contentAlignment = Alignment.Center) {
+                        Column(Modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally) {
+                            Box(Modifier.width(4.dp).weight(1f).background(if (index == 0) Color.Transparent else color))
+                            Box(Modifier.width(4.dp).weight(1f).background(if (index == variant.stops.lastIndex) Color.Transparent else color))
+                        }
+                        Box(
+                            Modifier
+                                .size(if (index == 0 || index == variant.stops.lastIndex) 14.dp else 10.dp)
+                                .background(MaterialTheme.colorScheme.surface, CircleShape)
+                                .border(3.dp, color, CircleShape),
+                        )
+                    }
+                    Column(Modifier.weight(1f)) {
+                        Text(
+                            stop.name,
+                            fontWeight = if (stop.id == screen.focusStopId || index == 0 || index == variant.stops.lastIndex) FontWeight.Bold else FontWeight.Normal,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                            stringResource(R.string.platform, stop.code),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Icon(Icons.Filled.Schedule, contentDescription = stringResource(R.string.timetable), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }
@@ -158,13 +216,13 @@ fun LineTimetableScreen(screen: Screen.LineTimetable, timetable: Timetable, navi
         BackTopBar(
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    route?.let { RouteBadge(it.style) }
+                    route?.let { RouteBadge(it.style, large = true) }
                     TitleText(stop?.let { "${it.name} (${it.code})" }.orEmpty())
                 }
             },
             navigator = navigator,
         ) {
-            if (stop != null) GlyphButton("🚏", stringResource(R.string.departures)) { navigator.push(Screen.StopBoard(stop.name)) }
+            if (stop != null) ActionIcon(Icons.Filled.DepartureBoard, stringResource(R.string.departures)) { navigator.push(Screen.StopBoard(stop.name)) }
         }
         Row(Modifier.padding(horizontal = 12.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             DateTimeChip(daySeconds?.let(Instant::ofEpochSecond)) { daySeconds = it?.epochSecond }

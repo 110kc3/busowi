@@ -33,10 +33,33 @@ jobs:
           name: busowi-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           retention-days: 30
+      - name: Fetch the latest timetable package for screenshots
+        working-directory: .
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p "$RUNNER_TEMP/package"
+          gh release download data-latest --repo "$GITHUB_REPOSITORY" --pattern 'busowi-data-*.sqlite.gz' --dir "$RUNNER_TEMP/package"
+          gunzip "$RUNNER_TEMP"/package/*.sqlite.gz
+          echo "BUSOWI_PACKAGE=$(ls "$RUNNER_TEMP"/package/*.sqlite | head -n 1)" >> "$GITHUB_ENV"
+      - name: Render screenshots
+        id: screenshots
+        continue-on-error: true
+        run: ./gradlew --no-daemon :app:recordRoborazziDebug
+      - name: Keep screenshots
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: busowi-screenshots
+          path: android/app/build/outputs/roborazzi
+          retention-days: 14
+          if-no-files-found: ignore
       - name: Keep test reports
-        if: failure()
+        if: failure() || steps.screenshots.outcome == 'failure'
         uses: actions/upload-artifact@v7
         with:
           name: core-test-reports
-          path: android/core/build/reports/tests
+          path: |
+            android/core/build/reports/tests
+            android/app/build/reports/tests
           if-no-files-found: ignore

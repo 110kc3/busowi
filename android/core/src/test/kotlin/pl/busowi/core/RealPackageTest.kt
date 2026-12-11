@@ -46,12 +46,20 @@ class RealPackageTest {
             println("Search 'plac' -> ${search.search("plac").size}, nearby Rynek ${search.nearby(50.2590, 19.0220, 3).map { it.group.name + " " + it.metres }}")
             val wide = repository.departuresBetween(rynek.stopIds, now.minusSeconds(3600), now.plusSeconds(6 * 3600))
             println("Rynek wide window departures ${wide.size}")
+            val vehiclesFile = System.getenv("BUSOWI_VEHICLES")
+            if (!vehiclesFile.isNullOrEmpty()) {
+                val vehicles = pl.busowi.core.realtime.VehiclePositionsParser.parse(File(vehiclesFile).readBytes())
+                val trips = repository.vehicleTrips(vehicles.vehicles.mapNotNull { it.realtimeTripId }, listOf(info.firstDate, info.firstDate.minusDays(1)))
+                println("Vehicles ${vehicles.vehicles.size}, matched ${trips.size}, sample ${vehicles.vehicles.take(2).map { "${it.lat},${it.lon} ${trips[it.realtimeTripId]?.summary?.route?.shortName}" }}")
+            }
             val planner = JourneyPlanner(repository, stops)
             val loadMillis = measureTimeMillis { planner.connectionsFor(info.firstDate) }
             val origin = search.search("gliwice centrum przesiadkowe").first()
             val target = search.search("sosnowiec dworzec pkp").first()
             lateinit var journeys: List<pl.busowi.core.routing.Journey>
             val planMillis = measureTimeMillis { journeys = planner.plan(origin.stopIds, target.stopIds, now) }
+            val arriveBy = planner.planArrivingBy(origin.stopIds, target.stopIds, now.plusSeconds(3600))
+            println("Arrive by ${now.plusSeconds(3600)}: ${arriveBy.map { "${it.departure}->${it.arrival} rides ${it.rides.size}" }}")
             println("Connections ${planner.connectionsFor(info.firstDate).size} loaded in $loadMillis ms; planned in $planMillis ms")
             journeys.forEach { journey ->
                 println(journey.legs.joinToString(" | ") { leg ->

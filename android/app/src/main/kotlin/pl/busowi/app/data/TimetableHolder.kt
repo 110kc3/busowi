@@ -11,6 +11,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import pl.busowi.core.data.PackageInfo
 import pl.busowi.core.data.SUPPORTED_SCHEMA_VERSION
+import pl.busowi.core.data.StopLines
 import pl.busowi.core.data.TimetableRepository
 import pl.busowi.core.routing.JourneyPlanner
 import pl.busowi.core.search.RouteCatalog
@@ -21,14 +22,15 @@ import java.io.File
 import java.time.Duration
 import java.time.Instant
 
-class Timetable(private val database: AndroidSqlDatabase) {
+class Timetable(private val database: pl.busowi.core.data.SqlDatabase, private val onClose: () -> Unit = {}) {
     val repository = TimetableRepository(database)
     val info: PackageInfo = repository.packageInfo()
     val search = StopSearch(repository.stops())
     val lines = RouteCatalog(repository.routes())
+    val stopLines = StopLines(repository)
     val planner = JourneyPlanner(repository, search.groups.flatMap { it.stops })
 
-    fun close() = database.close()
+    fun close() = onClose()
 }
 
 sealed interface DataState {
@@ -89,7 +91,7 @@ class TimetableHolder(context: Context, private val scope: CoroutineScope) {
     }
 
     private fun openFile(file: File?): Timetable? = file?.let {
-        runCatching { Timetable(AndroidSqlDatabase.openReadOnly(it)) }.getOrNull()
+        runCatching { AndroidSqlDatabase.openReadOnly(it).let { database -> Timetable(database, database::close) } }.getOrNull()
     }
 
     private fun isUsable(file: File): Boolean = runCatching {

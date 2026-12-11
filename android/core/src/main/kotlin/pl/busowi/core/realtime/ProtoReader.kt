@@ -24,6 +24,18 @@ class ProtoReader(private val bytes: ByteArray, start: Int = 0, private val end:
 
     fun readInt32(): Int = readVarint().toInt()
 
+    fun readFloat(): Float = Float.fromBits(readLittleEndian(4).toInt())
+
+    fun readDouble(): Double = Double.fromBits(readLittleEndian(8))
+
+    private fun readLittleEndian(byteCount: Int): Long {
+        advance(byteCount)
+        val start = position - byteCount
+        var value = 0L
+        for (index in 0 until byteCount) value = value or ((bytes[start + index].toLong() and 0xFF) shl (8 * index))
+        return value
+    }
+
     fun readMessage(): ProtoReader {
         val length = readLength()
         val child = ProtoReader(bytes, position, position + length)

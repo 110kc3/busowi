@@ -6,6 +6,7 @@ import java.time.Duration
 import java.time.Instant
 
 const val TRIP_UPDATES_URL = "https://gtfsrt.transportgzm.pl:5443/gtfsrt/gzm/tripUpdates"
+const val VEHICLE_POSITIONS_URL = "https://gtfsrt.transportgzm.pl:5443/gtfsrt/gzm/vehiclePositions"
 
 class RealtimeClient(
     private val url: String = TRIP_UPDATES_URL,
@@ -13,6 +14,14 @@ class RealtimeClient(
     private val fetchBytes: (String, Duration) -> ByteArray = ::httpGet,
 ) {
     fun fetch(): RealtimeSnapshot = TripUpdatesParser.parse(fetchBytes(url, timeout))
+}
+
+class VehicleClient(
+    private val url: String = VEHICLE_POSITIONS_URL,
+    private val timeout: Duration = Duration.ofSeconds(10),
+    private val fetchBytes: (String, Duration) -> ByteArray = ::httpGet,
+) {
+    fun fetch(): VehicleSnapshot = VehiclePositionsParser.parse(fetchBytes(url, timeout))
 }
 
 fun isFresh(snapshot: RealtimeSnapshot?, now: Instant, maxAge: Duration = Duration.ofMinutes(3)): Boolean =

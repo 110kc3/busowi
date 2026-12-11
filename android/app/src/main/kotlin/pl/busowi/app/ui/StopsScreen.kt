@@ -1,8 +1,10 @@
 package pl.busowi.app.ui
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -10,45 +12,71 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ChevronRight
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.KeyboardArrowDown
+import androidx.compose.material.icons.filled.KeyboardArrowUp
+import androidx.compose.material.icons.filled.Map
+import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.Navigation
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
+import androidx.compose.material.icons.filled.Widgets
+import androidx.compose.material3.ElevatedCard
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import android.widget.Toast
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import pl.busowi.app.R
 import pl.busowi.app.data.Favourites
 import pl.busowi.app.data.LiveFeed
 import pl.busowi.app.data.Timetable
+import pl.busowi.app.widget.refreshDepartureWidgets
+import pl.busowi.core.data.RouteStyle
 import pl.busowi.core.data.ScheduledDeparture
 import pl.busowi.core.data.StopGroup
 import pl.busowi.core.realtime.LiveBoard
 import pl.busowi.core.realtime.LiveDeparture
 import pl.busowi.core.realtime.LiveStatus
+import pl.busowi.core.search.naturalRouteOrder
 import java.time.Duration
 import java.time.Instant
 
@@ -61,29 +89,45 @@ private const val EARLIER_STEP_MINUTES = 60
 fun StopFinder(timetable: Timetable, favourites: Favourites, navigator: Navigator, modifier: Modifier) {
     var query by rememberSaveable { mutableStateOf("") }
     val favouriteNames by favourites.names.collectAsStateWithLifecycle()
+    val recentNames by favourites.recent.collectAsStateWithLifecycle()
     val stops = remember(query, timetable) { timetable.search.search(query) }
     val lines = remember(query, timetable) { timetable.lines.search(query, limit = 24) }
     Column(modifier.fillMaxSize()) {
-        OutlinedTextField(
-            value = query,
-            onValueChange = { query = it },
-            label = { Text(stringResource(R.string.search_hint)) },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth().padding(16.dp),
-        )
-        LazyColumn {
+        SearchField(query, { query = it }, stringResource(R.string.search_hint))
+        LazyColumn(Modifier.fillMaxSize()) {
             if (query.isBlank()) {
                 item {
-                    ListItem(
-                        headlineContent = { Text("📍 " + stringResource(R.string.nearby_stops)) },
-                        modifier = Modifier.clickable { navigator.push(Screen.Nearby) },
-                    )
-                    HorizontalDivider()
+                    ElevatedCard(
+                        onClick = { navigator.push(Screen.Nearby) },
+                        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                        ) {
+                            IconBubble(Icons.Filled.NearMe)
+                            Column(Modifier.weight(1f)) {
+                                Text(stringResource(R.string.nearby_stops), style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    stringResource(R.string.nearby_hint),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                            Icon(Icons.Filled.ChevronRight, contentDescription = null)
+                        }
+                    }
                 }
                 item { SectionTitle(stringResource(R.string.favourites)) }
                 val groups = favouriteNames.mapNotNull(timetable.search::group)
                 if (groups.isEmpty()) item { HintText(stringResource(R.string.no_favourites)) }
-                items(groups, key = { "fav-" + it.name }) { StopRow(it, navigator) }
+                items(groups, key = { "fav-" + it.name }) { StopRow(it, timetable, navigator, icon = Icons.Filled.Star) }
+                val recent = recentNames.filter { it !in favouriteNames }.mapNotNull(timetable.search::group)
+                if (recent.isNotEmpty()) {
+                    item { SectionTitle(stringResource(R.string.recent)) }
+                    items(recent, key = { "recent-" + it.name }) { StopRow(it, timetable, navigator, icon = Icons.Filled.History) }
+                }
             } else {
                 if (lines.isNotEmpty()) {
                     item { SectionTitle(stringResource(R.string.lines)) }
@@ -94,28 +138,72 @@ fun StopFinder(timetable: Timetable, favourites: Favourites, navigator: Navigato
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             lines.forEach { route ->
-                                RouteBadge(route.style, Modifier.clickable { navigator.push(Screen.Line(route.id)) })
+                                RouteBadge(route.style, Modifier.clickable { navigator.push(Screen.Line(route.id)) }, large = true)
                             }
                         }
                     }
                     item { SectionTitle(stringResource(R.string.stops)) }
                 }
                 if (stops.isEmpty()) item { HintText(stringResource(R.string.no_results)) }
-                items(stops, key = { it.name }) { StopRow(it, navigator) }
+                items(stops, key = { it.name }) { StopRow(it, timetable, navigator) }
             }
         }
     }
 }
 
 @Composable
-fun StopRow(group: StopGroup, navigator: Navigator, trailing: String? = null) {
+fun IconBubble(icon: ImageVector, size: androidx.compose.ui.unit.Dp = 40.dp) {
+    Box(
+        modifier = Modifier.size(size).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(icon, contentDescription = null, tint = MaterialTheme.colorScheme.onPrimaryContainer, modifier = Modifier.size(size * 0.55f))
+    }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun LineBadges(lines: List<RouteStyle>, max: Int = 10) {
+    if (lines.isEmpty()) return
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        lines.take(max).forEach { route ->
+            Text(
+                route.shortName,
+                color = routeTextColor(route),
+                fontSize = 12.sp,
+                fontWeight = FontWeight.Bold,
+                modifier = Modifier
+                    .background(routeColor(route), MaterialTheme.shapes.small)
+                    .padding(horizontal = 6.dp, vertical = 1.dp),
+            )
+        }
+        if (lines.size > max) {
+            Text("+${lines.size - max}", fontSize = 12.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
+
+@Composable
+fun StopRow(
+    group: StopGroup,
+    timetable: Timetable,
+    navigator: Navigator,
+    trailing: String? = null,
+    icon: ImageVector = Icons.Filled.Place,
+) {
+    val lines by produceState(emptyList<RouteStyle>(), group, timetable) {
+        value = withContext(Dispatchers.IO) { timetable.stopLines.linesAt(group.stopIds) }
+    }
     ListItem(
-        headlineContent = { Text(group.name) },
-        supportingContent = { Text(group.stops.joinToString(" · ") { it.code }) },
-        trailingContent = if (trailing != null) { { Text(trailing) } } else null,
+        leadingContent = { IconBubble(icon) },
+        headlineContent = { Text(group.name, fontWeight = FontWeight.Medium) },
+        supportingContent = { Column(Modifier.padding(top = 4.dp)) { LineBadges(lines) } },
+        trailingContent = if (trailing != null) {
+            { Text(trailing, style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } else null,
         modifier = Modifier.clickable { navigator.push(Screen.StopBoard(group.name)) },
     )
-    HorizontalDivider()
+    HorizontalDivider(Modifier.padding(start = 72.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
 }
 
 @Composable
@@ -124,7 +212,7 @@ fun SectionTitle(text: String) {
         text,
         style = MaterialTheme.typography.titleSmall,
         color = MaterialTheme.colorScheme.primary,
-        modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp),
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
     )
 }
 
@@ -155,8 +243,10 @@ fun StopBoard(
         }
         return
     }
+    LaunchedEffect(group.name) { favourites.visited(group.name) }
     KeepLiveDataFresh(liveFeed)
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val liveState by liveFeed.state.collectAsStateWithLifecycle()
     val now by rememberNow()
     val favouriteNames by favourites.names.collectAsStateWithLifecycle()
@@ -176,21 +266,31 @@ fun StopBoard(
     val board = remember(scheduled, liveState, now, keepPast) {
         scheduled?.let { LiveBoard.build(it, liveState.usableSnapshot(now), now, keepPast) }
     }
-    val routes = remember(board) { board.orEmpty().map { it.departure.route }.distinctBy { it.shortName }.sortedBy { it.shortName.length * 1000 + (it.shortName.filter(Char::isDigit).toIntOrNull() ?: 999) } }
+    val routes = remember(board) {
+        board.orEmpty().map { it.departure.route }.distinctBy { it.shortName }.sortedWith(naturalRouteOrder)
+    }
     val visible = board?.filter { routeFilter == null || it.departure.route.shortName == routeFilter }
     val codes = remember(group) { group.stops.associate { it.id to it.code } }
     val isFavourite = group.name in favouriteNames
+    val widgetMessage = stringResource(R.string.widget_set_done, group.name)
     Column(modifier.fillMaxSize()) {
         BackTopBar({ TitleText(group.name) }, navigator) {
-            GlyphButton("🗺", stringResource(R.string.open_in_maps)) { openInMaps(context, group.stops.first()) }
-            GlyphButton(
-                if (isFavourite) "★" else "☆",
+            ActionIcon(Icons.Filled.Map, stringResource(R.string.show_on_map)) { navigator.push(Screen.StopMap(group.name)) }
+            ActionIcon(Icons.Filled.Widgets, stringResource(R.string.widget_set)) {
+                favourites.setWidgetStop(group.name)
+                scope.launch { refreshDepartureWidgets(context) }
+                Toast.makeText(context, widgetMessage, Toast.LENGTH_SHORT).show()
+            }
+            ActionIcon(Icons.Filled.Navigation, stringResource(R.string.open_in_maps)) { openInMaps(context, group.stops.first()) }
+            ActionIcon(
+                if (isFavourite) Icons.Filled.Star else Icons.Filled.StarBorder,
                 stringResource(if (isFavourite) R.string.remove_favourite else R.string.add_favourite),
+                tint = if (isFavourite) MaterialTheme.colorScheme.primary else null,
             ) { favourites.toggle(group.name) }
         }
         LiveBanner(liveState, now)
         Row(
-            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
+            modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp, vertical = 4.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically,
         ) {
@@ -205,17 +305,21 @@ fun StopBoard(
                     FilterChip(
                         selected = routeFilter == route.shortName,
                         onClick = { routeFilter = if (routeFilter == route.shortName) null else route.shortName },
-                        label = { Text(route.shortName) },
+                        label = { Text(route.shortName, fontWeight = FontWeight.Bold) },
+                        leadingIcon = { RouteIcon(route, 16.dp) },
                     )
                 }
             }
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                OutlinedButton(
+                TextButton(
                     onClick = { earlierMinutes += EARLIER_STEP_MINUTES },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
-                ) { Text("↑ " + stringResource(R.string.earlier)) }
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Filled.KeyboardArrowUp, contentDescription = null)
+                    Text(stringResource(R.string.earlier))
+                }
             }
             when {
                 visible == null -> item { HintText(stringResource(R.string.loading_data)) }
@@ -230,14 +334,17 @@ fun StopBoard(
                     ) {
                         navigator.push(Screen.Trip(departure.departure.tripId, departure.departure.serviceDate, departure.departure.sequence))
                     }
-                    HorizontalDivider()
+                    HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }
             }
             item {
-                OutlinedButton(
+                TextButton(
                     onClick = { extraWindows += 1 },
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
-                ) { Text("↓ " + stringResource(R.string.later)) }
+                    modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
+                ) {
+                    Icon(Icons.Filled.KeyboardArrowDown, contentDescription = null)
+                    Text(stringResource(R.string.later))
+                }
             }
         }
     }
@@ -253,50 +360,56 @@ private fun DepartureRow(
     onClick: () -> Unit,
 ) {
     val canceled = departure.status == LiveStatus.Canceled
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .alpha(if (past) 0.45f else 1f)
-            .padding(horizontal = 16.dp, vertical = 10.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        RouteBadge(departure.departure.route)
-        Column(Modifier.weight(1f)) {
+    val live = departure.status is LiveStatus.Live
+    ListItem(
+        colors = ListItemDefaults.colors(containerColor = MaterialTheme.colorScheme.surface),
+        modifier = Modifier.clickable(onClick = onClick).alpha(if (past) 0.5f else 1f),
+        leadingContent = { RouteBadge(departure.departure.route, large = true) },
+        headlineContent = {
             Text(
                 departure.departure.headsign,
-                fontWeight = FontWeight.Medium,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis,
                 textDecoration = if (canceled) TextDecoration.LineThrough else null,
             )
-            Text(
-                stringResource(R.string.platform, platform),
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-            )
-        }
-        Column(horizontalAlignment = Alignment.End) {
-            val minutes = minutesUntil(departure.expected, now)
-            Text(
-                when {
-                    past -> clock(departure.expected)
-                    countdown && minutes <= 0 -> stringResource(R.string.now_departing)
-                    countdown && minutes < 60 -> stringResource(R.string.in_minutes, minutes)
-                    else -> clock(departure.expected)
-                },
-                fontWeight = FontWeight.Bold,
-                textDecoration = if (canceled) TextDecoration.LineThrough else null,
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(clock(departure.scheduled), style = MaterialTheme.typography.labelMedium)
-                if (past && departure.status !is LiveStatus.Live) {
+        },
+        supportingContent = {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Text(stringResource(R.string.platform, platform), style = MaterialTheme.typography.bodySmall)
+                if (past && !live) {
                     Text(stringResource(R.string.departed), style = MaterialTheme.typography.labelMedium)
                 } else {
                     StatusLabel(departure.status)
                 }
             }
-        }
-    }
+        },
+        trailingContent = {
+            Column(horizontalAlignment = Alignment.End, modifier = Modifier.widthIn(min = 56.dp)) {
+                val minutes = minutesUntil(departure.expected, now)
+                val big = when {
+                    past -> clock(departure.expected)
+                    countdown && minutes <= 0 -> stringResource(R.string.now_departing)
+                    countdown && minutes < 60 -> stringResource(R.string.minutes_short, minutes)
+                    else -> clock(departure.expected)
+                }
+                Text(
+                    big,
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    color = if (live && !past) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
+                    textDecoration = if (canceled) TextDecoration.LineThrough else null,
+                )
+                val scheduledClock = clock(departure.scheduled)
+                if (big != scheduledClock) {
+                    Text(
+                        scheduledClock,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        textDecoration = if (live && departure.expected != departure.scheduled) TextDecoration.LineThrough else null,
+                    )
+                }
+            }
+        },
+    )
 }

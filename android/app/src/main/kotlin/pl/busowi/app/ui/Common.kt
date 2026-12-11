@@ -6,6 +6,23 @@ import android.content.Intent
 import android.net.Uri
 import android.widget.Toast
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Schedule
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.AssistChipDefaults
+import androidx.compose.material3.Icon
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.DatePicker
@@ -25,8 +42,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import pl.busowi.app.R
 import pl.busowi.core.data.Stop
@@ -56,10 +71,13 @@ fun BackTopBar(
     TopAppBar(
         title = title,
         navigationIcon = {
-            val description = stringResource(R.string.back)
-            IconButton(onClick = navigator::pop, modifier = Modifier.semantics { contentDescription = description }) { Text("←") }
+            IconButton(onClick = navigator::pop) {
+                Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.back))
+            }
         },
         actions = actions,
+        windowInsets = WindowInsets(0, 0, 0, 0),
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.surface),
     )
 }
 
@@ -67,8 +85,31 @@ fun BackTopBar(
 fun TitleText(text: String) = Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis)
 
 @Composable
-fun GlyphButton(glyph: String, description: String, onClick: () -> Unit) {
-    IconButton(onClick = onClick, modifier = Modifier.semantics { contentDescription = description }) { Text(glyph) }
+fun ActionIcon(icon: ImageVector, description: String, tint: androidx.compose.ui.graphics.Color? = null, onClick: () -> Unit) {
+    IconButton(onClick = onClick) {
+        if (tint == null) Icon(icon, contentDescription = description) else Icon(icon, contentDescription = description, tint = tint)
+    }
+}
+
+@Composable
+fun SearchField(value: String, onValueChange: (String) -> Unit, placeholder: String, modifier: Modifier = Modifier) {
+    OutlinedTextField(
+        value = value,
+        onValueChange = onValueChange,
+        placeholder = { Text(placeholder) },
+        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
+        trailingIcon = if (value.isNotEmpty()) {
+            { ActionIcon(Icons.Filled.Clear, stringResource(R.string.clear)) { onValueChange("") } }
+        } else null,
+        singleLine = true,
+        shape = MaterialTheme.shapes.large,
+        colors = OutlinedTextFieldDefaults.colors(
+            unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerHigh,
+            unfocusedBorderColor = androidx.compose.ui.graphics.Color.Transparent,
+        ),
+        modifier = modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+    )
 }
 
 fun openInMaps(context: Context, stop: Stop) {
@@ -90,7 +131,8 @@ fun DateTimeChip(value: Instant?, onChange: (Instant?) -> Unit) {
     var chosenDate by remember { mutableStateOf<LocalDate?>(null) }
     AssistChip(
         onClick = { step = PickerStep.DATE },
-        label = { Text(value?.let(::dayAndClock) ?: "🕒 " + stringResource(R.string.now)) },
+        label = { Text(value?.let(::dayAndClock) ?: stringResource(R.string.now)) },
+        leadingIcon = { Icon(Icons.Filled.Schedule, contentDescription = null, modifier = Modifier.size(AssistChipDefaults.IconSize)) },
     )
     if (value != null) AssistChip(onClick = { onChange(null) }, label = { Text(stringResource(R.string.now)) })
     val base = (value ?: Instant.now()).atZone(TRANSIT_ZONE)

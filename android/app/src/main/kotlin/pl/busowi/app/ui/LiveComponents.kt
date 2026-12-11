@@ -1,6 +1,14 @@
 package pl.busowi.app.ui
 
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.size
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudOff
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
@@ -51,15 +59,29 @@ fun rememberNow(tick: Duration = Duration.ofSeconds(5)): State<Instant> =
 @Composable
 fun LiveBanner(state: LiveState, now: Instant) {
     val usable = state.usableSnapshot(now)
-    val (text, container) = when {
+    val connecting = state.fetchedAt == null && !state.failing
+    val text = when {
         usable != null -> stringResource(
             R.string.live_updated,
             Duration.between(state.fetchedAt ?: now, now).seconds.toInt().coerceAtLeast(0),
-        ) to MaterialTheme.colorScheme.primaryContainer
-        state.fetchedAt == null && !state.failing -> stringResource(R.string.live_connecting) to MaterialTheme.colorScheme.surfaceVariant
-        else -> stringResource(R.string.live_unavailable) to MaterialTheme.colorScheme.errorContainer
+        )
+        connecting -> stringResource(R.string.live_connecting)
+        else -> stringResource(R.string.live_unavailable)
     }
+    val container = if (usable == null && !connecting) MaterialTheme.colorScheme.errorContainer else MaterialTheme.colorScheme.surfaceContainer
+    val content = if (usable == null && !connecting) MaterialTheme.colorScheme.onErrorContainer else MaterialTheme.colorScheme.onSurfaceVariant
     Surface(color = container, modifier = Modifier.fillMaxWidth()) {
-        Text(text, style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp))
+        Row(
+            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            when {
+                usable != null -> LiveDot()
+                connecting -> CircularProgressIndicator(Modifier.size(12.dp), strokeWidth = 2.dp)
+                else -> Icon(Icons.Filled.CloudOff, contentDescription = null, tint = content, modifier = Modifier.size(16.dp))
+            }
+            Text(text, style = MaterialTheme.typography.labelMedium, color = content)
+        }
     }
 }

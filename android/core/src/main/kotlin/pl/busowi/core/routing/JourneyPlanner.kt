@@ -54,21 +54,44 @@ class JourneyPlanner(private val repository: TimetableRepository, stops: List<St
         cachedTable?.takeIf { it.serviceDate == date }
             ?: ConnectionTable.load(repository, date).also { cachedTable = it }
 
-    fun plan(origins: Set<Int>, targets: Set<Int>, departure: Instant, alternatives: Int = 3): List<Journey> {
+    fun plan(origins: Set<Int>, targets: Set<Int>, departure: Instant, alternatives: Int = 4): List<Journey> {
         val date = serviceDateAt(departure)
         val table = connectionsFor(date)
         val router = ConnectionScanRouter(table, footpaths, stopCount)
-        val journeys = ArrayList<Journey>()
-        var searchFrom = secondsSinceServiceDayStart(date, departure)
-        repeat(alternatives) {
-            val raw = router.earliestArrival(origins, targets, searchFrom) ?: return journeys
-            val journey = toJourney(raw, table, searchFrom)
-            if (journeys.lastOrNull()?.arrival == journey.arrival) journeys.removeAt(journeys.lastIndex)
-            if (journeys.none { it.legs == journey.legs }) journeys.add(journey)
-            val firstRide = raw.legs.firstOrNull { it is RawLeg.Ride } as RawLeg.Ride? ?: return journeys
-            searchFrom = table.departureTime[firstRide.enterConnection] + 1
+        return collect(table, router, origins, targets, secondsSinceServiceDayStart(date, departure), alternatives)
+    }
+
+    fun planArrivingBy(origins: Set<Int>, targets: Set<Int>, arrival: Instant, alternatives: Int = 4): List<Journey> {
+        val date = serviceDateAt(arrival)
+        val table = connectionsFor(date)
+        val router = ConnectionScanRouter(table, footpaths, stopCount)
+        val deadline = secondsSinceServiceDayStart(date, arrival)
+        val latest = router.latestDeparture(origins, targets, deadline) ?: return emptyList()
+        return collect(table, router, origins, targets, latest - ARRIVE_BY_LOOKBACK_SECONDS, alternatives * 3)
+            .filter { it.arrival <= arrival }
+            .takeLast(alternatives)
+    }
+
+    private fun collect(
+        table: ConnectionTable,
+        router: ConnectionScanRouter,
+        origins: Set<Int>,
+        targets: Set<Int>,
+        fromSeconds: Int,
+        alternatives: Int,
+    ): List<Journey> {
+        val found = ArrayList<Journey>()
+        var searchFrom = fromSeconds
+        repeat(alternatives * 2) { round ->
+            val raws = router.journeys(origins, targets, searchFrom).filter { round == 0 || it.rides > 0 }
+            if (raws.isEmpty()) return@repeat
+            raws.forEach { found.add(toJourney(it, table, searchFrom)) }
+            val nextDeparture = raws.mapNotNull { raw -> raw.firstRide?.let { table.departureTime[it.enterConnection] } }.minOrNull()
+                ?: return paretoFilter(found).take(alternatives)
+            searchFrom = nextDeparture + 1
+            if (paretoFilter(found).size >= alternatives) return paretoFilter(found).take(alternatives)
         }
-        return journeys
+        return paretoFilter(found).take(alternatives)
     }
 
     private fun toJourney(raw: RawJourney, table: ConnectionTable, requestedSeconds: Int): Journey {
@@ -118,3 +141,18 @@ class JourneyPlanner(private val repository: TimetableRepository, stops: List<St
 }
 
 fun Journey.duration(): Duration = Duration.between(departure, arrival)
+
+private const val ARRIVE_BY_LOOKBACK_SECONDS = 60 * 60
+
+fun paretoFilter(journeys: List<Journey>): List<Journey> {
+    val unique = journeys.distinctBy { it.legs }
+    return unique
+        .filter { candidate -> unique.none { other -> other !== candidate && dominates(other, candidate) } }
+        .sortedWith(compareBy<Journey>({ it.departure }, { it.arrival }))
+}
+
+private fun dominates(a: Journey, b: Journey): Boolean {
+    val notWorse = a.departure >= b.departure && a.arrival <= b.arrival && a.rides.size <= b.rides.size
+    val better = a.departure > b.departure || a.arrival < b.arrival || a.rides.size < b.rides.size
+    return notWorse && better
+}

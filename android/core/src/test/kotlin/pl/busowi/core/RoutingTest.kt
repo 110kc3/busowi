@@ -45,4 +45,23 @@ class RoutingTest {
     fun returnsNothingWhenUnreachable() {
         assertTrue(planner.plan(setOf(DELTA), setOf(ALPHA), at(7, 55)).isEmpty())
     }
+
+    @Test
+    fun arriveByReturnsTheLatestJourneyBeforeTheDeadline() {
+        val journeys = planner.planArrivingBy(setOf(ALPHA), setOf(GAMMA), at(9, 30))
+        assertEquals(at(9, 0), journeys.last().departure)
+        assertTrue(journeys.all { it.arrival <= at(9, 30) })
+        assertEquals(at(1, 30), planner.planArrivingBy(setOf(ALPHA), setOf(GAMMA), at(8, 5)).last().departure)
+    }
+
+    @Test
+    fun dominatedJourneysAreDropped() {
+        val journeys = planner.plan(setOf(ALPHA), setOf(DELTA), at(7, 55))
+        journeys.forEach { journey ->
+            assertTrue(journeys.none { other ->
+                other !== journey && other.departure >= journey.departure && other.arrival <= journey.arrival &&
+                    other.rides.size < journey.rides.size
+            })
+        }
+    }
 }

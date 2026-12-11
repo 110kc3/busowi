@@ -7,7 +7,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.MyLocation
+import androidx.compose.material.icons.filled.NearMe
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.Button
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -53,21 +61,33 @@ fun NearbyScreen(timetable: Timetable, navigator: Navigator, modifier: Modifier)
     }
     Column(modifier.fillMaxSize()) {
         BackTopBar({ TitleText(stringResource(R.string.nearby_stops)) }, navigator) {
-            GlyphButton("⟳", stringResource(R.string.refresh)) {
+            ActionIcon(Icons.Filled.Refresh, stringResource(R.string.refresh)) {
                 state = if (hasLocationPermission(context)) NearbyState.Locating else NearbyState.NeedsPermission
                 attempt += 1
             }
         }
         when (val current = state) {
-            NearbyState.NeedsPermission -> Column(Modifier.padding(16.dp)) {
-                HintText(stringResource(R.string.location_needed))
+            NearbyState.NeedsPermission -> Column(
+                Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                IconBubble(Icons.Filled.MyLocation, 64.dp)
+                Text(stringResource(R.string.location_needed), textAlign = TextAlign.Center)
                 Button(onClick = { launcher.launch(LOCATION_PERMISSIONS) }) { Text(stringResource(R.string.allow_location)) }
             }
-            NearbyState.Locating -> HintText(stringResource(R.string.locating))
+            NearbyState.Locating -> Column(
+                Modifier.fillMaxSize().padding(32.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp, Alignment.CenterVertically),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                CircularProgressIndicator()
+                Text(stringResource(R.string.locating))
+            }
             NearbyState.Unavailable -> HintText(stringResource(R.string.location_unavailable))
             is NearbyState.Found -> LazyColumn {
                 items(current.groups, key = { it.group.name }) { nearby ->
-                    StopRow(nearby.group, navigator, trailing = stringResource(R.string.metres, nearby.metres))
+                    StopRow(nearby.group, timetable, navigator, trailing = stringResource(R.string.metres, nearby.metres), icon = Icons.Filled.NearMe)
                 }
             }
         }
