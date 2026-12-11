@@ -1,0 +1,5 @@
+.venv/
+*.zip
+*.sqlite
+*.sqlite.gz
+work/
