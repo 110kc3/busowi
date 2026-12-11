@@ -57,7 +57,7 @@ service day (they can exceed 24 h). All dates are integers `YYYYMMDD`. Time zone
 | `meta` | `schema_version`, `feed_version`, `source`, `built_at`, `first_date`, `last_date`, `timezone`, `attribution` |
 | `stops` | `id`, `gtfs_id`, `name`, `code`, `lat`, `lon` |
 | `routes` | `id`, `gtfs_id`, `short_name`, `long_name`, `type`, `color`, `text_color` |
-| `patterns`, `pattern_stops` | A pattern is a stop sequence plus time offsets from the first departure, and pickup/drop-off types |
+| `patterns`, `pattern_stops` | A pattern is a stop sequence plus time offsets from the first departure, and pickup/drop-off types. `seq` is the original GTFS `stop_sequence`, which GTFS-RT uses |
 | `trips` | `pattern`, `route`, `calendar`, `headsign`, `short_name`, `direction`, `wheelchair`, `start_time` |
 | `calendars`, `calendar_dates` | The set of dates each trip runs on |
 | `trip_realtime` | `(date, realtime_trip_id) → trip` for the first 3 days |

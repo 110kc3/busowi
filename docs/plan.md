@@ -25,20 +25,26 @@ Details are in [data-pipeline.md](data-pipeline.md).
 - [x] Manual `map` workflow: Silesia PMTiles extract from the Protomaps build.
 - [ ] Gate: a week of green daily builds (from 2026-12-12).
 
-## Phase 2: Offline MVP (Android)
+## Phase 2: Offline MVP (Android) (in progress)
 
-- Kotlin, Jetpack Compose, SQLite (Room), MapLibre.
-- Stop and line timetables, favourites, offline map, trip planner.
-- Routing: Connection Scan Algorithm on the phone. Walking transfers from nearby
-  stops (the feed has no transfers.txt).
-- New data packages are swapped in atomically; the previous one stays as a fallback.
-- APKs are built in GitHub Actions: the development machine is an arm64 Raspberry
-  Pi, where the Android build tools are not officially supported.
-- Gate: departures match ZTM in spot checks; the planner is fast on a cheap phone.
+Details are in [android.md](android.md). Owner decision 2026-12-11: the app shows
+live delays that keep updating, pulled forward from Phase 3.
+
+- [x] Kotlin core (tested on the Pi) and a Jetpack Compose app built in GitHub Actions.
+- [x] Package download with checksum, atomic swap and fallback to the previous package.
+- [x] Stop search (diacritics ignored), stop departure board, favourites.
+- [x] Live delays on the board and in the planner, polled every 20 s, with a
+  "scheduled only" banner when offline or stale.
+- [x] Trip planner (CSA) with walking transfers between nearby stops.
+- [ ] First green Android CI build and an install test on a phone.
+- [ ] Offline map (MapLibre + `map-silesia` PMTiles, about 137 MB at zoom 15:
+  optional download, consider zoom 14).
+- [ ] Planner: choose the departure time; fewer pointless changes.
+- [ ] Gate: departures match ZTM in spot checks; the planner is fast on a cheap phone.
 
 ## Phase 3: Live data and widget
 
-- Delays from the GTFS-RT trip-updates feed; "scheduled only" badge when offline.
+- Delays: done in Phase 2.
 - Home-screen widget with the next departures.
 - Google Play closed testing (required for personal developer accounts).
 

@@ -165,6 +165,13 @@ class PackageTest(TemporaryDirectoryTestCase):
             build_package(broken, self.directory / "p.sqlite", {}, realtime_from=date(2026, 12, 11))
 
 
+class AppSchemaTest(unittest.TestCase):
+    def test_android_test_schema_matches_package_schema(self):
+        from busowi_data.package import INDEXES, SCHEMA
+        schema_file = Path(__file__).resolve().parents[2] / "android/core/src/test/resources/schema-v1.sql"
+        self.assertEqual(schema_file.read_text(encoding="utf-8"), SCHEMA.strip() + "\n" + INDEXES.strip() + "\n")
+
+
 class CoverageTest(unittest.TestCase):
     def summary(self, first: date, last: date) -> PackageSummary:
         return PackageSummary(first, last, 1, 0, 1, 1, 1, 1, 1, 0)

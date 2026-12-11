@@ -71,6 +71,7 @@ INDEXES = """
 create index pattern_stops_by_stop on pattern_stops(stop, pattern);
 create index trips_by_pattern on trips(pattern, start_time);
 create index calendar_dates_by_date on calendar_dates(date, calendar);
+create index trip_realtime_by_trip on trip_realtime(trip, date);
 """
 
 
@@ -185,6 +186,7 @@ class PackageBuilder:
         start = ordered[0].departure
         key = tuple(
             (
+                stop_time.sequence,
                 self.stop_ids[stop_time.stop_id],
                 stop_time.arrival - start,
                 stop_time.departure - start,
@@ -200,7 +202,7 @@ class PackageBuilder:
             self.database.execute("insert into patterns values(?,?)", (pattern_id, len(key)))
             self.database.executemany(
                 "insert into pattern_stops values(?,?,?,?,?,?,?)",
-                [(pattern_id, seq, *entry) for seq, entry in enumerate(key)],
+                [(pattern_id, *entry) for entry in key],
             )
         return pattern_id, start
 

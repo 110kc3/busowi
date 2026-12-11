@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">busowi</string>
+    <string name="tab_stops">Stops</string>
+    <string name="tab_planner">Planner</string>
+    <string name="tab_about">About</string>
+    <string name="search_stops">Search stops</string>
+    <string name="favourites">Favourites</string>
+    <string name="no_favourites">Tap the star on a stop to keep it here.</string>
+    <string name="no_results">No stops found</string>
+    <string name="back">Back</string>
+    <string name="add_favourite">Add to favourites</string>
+    <string name="remove_favourite">Remove from favourites</string>
+    <string name="live_updated">Live · updated %1$d s ago</string>
+    <string name="live_unavailable">Scheduled times only: no live data</string>
+    <string name="live_connecting">Connecting to live data…</string>
+    <string name="no_departures">No departures in the next 3 hours</string>
+    <string name="platform">stop %1$s</string>
+    <string name="in_minutes">in %1$d min</string>
+    <string name="now_departing">now</string>
+    <string name="on_time">on time</string>
+    <string name="late">+%1$d min</string>
+    <string name="early">−%1$d min early</string>
+    <string name="scheduled_only">scheduled</string>
+    <string name="canceled">canceled</string>
+    <string name="skipped">stop skipped</string>
+    <string name="from">From</string>
+    <string name="to">To</string>
+    <string name="plan">Find connections</string>
+    <string name="planning">Searching…</string>
+    <string name="no_journeys">No connection found</string>
+    <string name="walk_to">Walk to %1$s (%2$d min)</string>
+    <string name="duration_minutes">%1$d min</string>
+    <string name="changes">%1$d changes</string>
+    <string name="direct">direct</string>
+    <string name="loading_data">Opening timetable…</string>
+    <string name="downloading_data">Downloading timetable (about 4 MB)…</string>
+    <string name="data_failed">Could not download the timetable: %1$s</string>
+    <string name="retry">Retry</string>
+    <string name="check_update">Check for timetable update</string>
+    <string name="app_update_required">A newer app version is needed for the latest timetable.</string>
+    <string name="about_unofficial">Unofficial app. Not affiliated with ZTM, GZM or BusNavi. No ads, no tracking.</string>
+    <string name="about_data">Timetable and live data: Zarząd Transportu Metropolitalnego (ZTM), CC BY 4.0, via otwartedane.metropoliagzm.pl.</string>
+    <string name="about_licence">Free software under the GNU GPL v3. Source: github.com/110kc3/busowi</string>
+    <string name="about_package">Timetable %1$s, valid %2$s to %3$s</string>
+</resources>
