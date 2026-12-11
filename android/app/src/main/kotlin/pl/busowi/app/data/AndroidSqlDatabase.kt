@@ -22,7 +22,7 @@ class AndroidSqlDatabase private constructor(private val database: SQLiteDatabas
             }
             SQLiteCursor(driver, editTable, query)
         }
-        database.rawQueryWithFactory(factory, sql, null, null).use { cursor ->
+        database.rawQueryWithFactory(factory, sql, null, "").use { cursor ->
             val row = CursorRow(cursor)
             while (cursor.moveToNext()) consume(row)
         }
