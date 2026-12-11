@@ -12,17 +12,18 @@ the data package every day, so there is no server to run.
 - Gate: package size and live-data URLs confirmed. Field comparison against real
   buses is still open (owner task).
 
-## Phase 1: Daily data pipeline
+## Phase 1: Daily data pipeline (built 2026-12-11; gate open)
 
-- GitHub Action, daily: fetch → merge → validate → build compact SQLite → publish
-  to GitHub Releases.
-- Primary source: the official CKAN dataset, resolved through the CKAN API
-  (`package_show`), not by scraping HTML. ZTM publishes several partial feeds per
-  day, each covering a few service dates, so the pipeline merges them itself.
-- Fallback: the mkuran.pl merged mirror, with an alert when it is used or stale.
-- Fail the build on validator errors rather than shipping bad timetables.
-- Build an offline Silesia map from OpenStreetMap once, as a PMTiles file.
-- Gate: a week of green daily builds.
+Details are in [data-pipeline.md](data-pipeline.md).
+
+- [x] Daily GitHub Action: fetch → merge → validate → compact SQLite → publish to
+  the `data-latest` release.
+- [x] Official CKAN feeds are merged in the pipeline; the mkuran.pl mirror is the
+  fallback, with alerts.
+- [x] The build fails on validator errors; the known ZTM data defects are cleaned
+  during the merge.
+- [x] Manual `map` workflow: Silesia PMTiles extract from the Protomaps build.
+- [ ] Gate: a week of green daily builds (from 2026-12-12).
 
 ## Phase 2: Offline MVP (Android)
 

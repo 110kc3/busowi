@@ -6,6 +6,8 @@ It is unofficial and not affiliated with ZTM or BusNavi.
 - Plan and phases: [docs/plan.md](docs/plan.md). The canonical queue is the
   first unfinished phase there.
 - Data facts: [docs/phase0-findings.md](docs/phase0-findings.md).
+- Data pipeline and package format: [docs/data-pipeline.md](docs/data-pipeline.md).
+  Tests: `cd pipeline && python3 -m unittest discover -q -s tests -t .`
 - License: GPL-3.0. Data: ZTM (CC BY 4.0), map © OpenStreetMap contributors.
 
 ## Invariants

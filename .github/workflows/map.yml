@@ -1,0 +1,37 @@
+name: map
+
+on:
+  workflow_dispatch:
+    inputs:
+      bbox:
+        description: west,south,east,north
+        default: "18.35,49.95,19.6,50.65"
+      maxzoom:
+        description: Highest zoom level to keep
+        default: "15"
+
+permissions:
+  contents: write
+
+env:
+  PMTILES_VERSION: 1.31.2
+
+jobs:
+  extract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install pmtiles
+        run: curl -sSLf "https://github.com/protomaps/go-pmtiles/releases/download/v${PMTILES_VERSION}/go-pmtiles_${PMTILES_VERSION}_Linux_x86_64.tar.gz" | tar xz pmtiles
+      - name: Extract Silesia basemap
+        run: scripts/build_map.sh "${{ inputs.bbox }}" "${{ inputs.maxzoom }}" map-out
+      - name: Publish map release
+        run: |
+          if ! gh release view map-silesia >/dev/null 2>&1; then
+            gh release create map-silesia --title "Offline map (Silesia)" --latest=false \
+              --notes "Protomaps basemap extract. Map data © OpenStreetMap contributors (ODbL)."
+          fi
+          gh release upload map-silesia map-out/* --clobber
