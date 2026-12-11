@@ -5,7 +5,7 @@ Project root: `android/` (Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0, Compose BOM 202
 | Module | Contents | Built where |
 | --- | --- | --- |
 | `core` | Plain Kotlin/JVM: package reader, stop search, GTFS-RT parser, live-delay rules, trip planner, package installer | Anywhere, including the arm64 Pi |
-| `app` | Android UI (Jetpack Compose), Android SQLite adapter, polling, favourites | GitHub Actions (`.github/workflows/android.yml`); the debug APK is uploaded as an artifact |
+| `app` | Android UI (Jetpack Compose), MapLibre map, Glance widget, Android SQLite adapter, polling, favourites | GitHub Actions (`.github/workflows/android.yml`); the debug APK is uploaded as an artifact |
 
     cd android
     ./gradlew :core:test -Pbusowi.coreOnly=true
@@ -34,25 +34,63 @@ JVM 17 bytecode without a Gradle toolchain. The optional variables run
 
 ## Screens
 
-- **Stops**: search by stop name or line number (up to 100 stops, plus matching
-  lines), nearby stops from the phone's location, favourites.
-- **Stop board**: live departures with countdowns. "Earlier" adds an hour of past
-  departures (greyed once gone), "Later" adds 3 hours, and the clock chip jumps
-  to any date and time. Line chips filter the board. The map button opens the
-  stop in any installed maps app (`geo:` intent).
+- **Stops**: search by stop name or line number (up to 100 stops plus matching
+  lines), nearby stops from the phone's location, favourites and the last 8
+  stops opened. Every stop row shows the lines that serve it (`StopLines`).
+- **Stop board**: live departures with big countdowns. "Earlier" adds an hour of
+  past departures (greyed once gone), "Later" adds 3 hours, and the clock chip
+  jumps to any date and time. Line chips filter the board. Toolbar: show the stop
+  on the in-app map, pin it to the widget, open it in another maps app (`geo:`
+  intent), favourite.
 - **Trip**: every stop of one trip with scheduled and expected times. Passed
-  stops are greyed and the next stop is marked. Opened from a board, a planner
-  ride or a line timetable.
-- **Lines**: all lines, trams first, then natural number order. A line shows its
-  route variants (patterns with identical stops are merged), a swap-direction
-  button and the stop list. Each stop opens a full-day timetable grouped by hour,
-  with a date picker.
-- **Planner**: from and to with a swap button, departure date and time, and
-  earlier or later connections. Tapping a ride opens the trip.
+  stops are greyed and the next stop is marked. Opens the line or the trip on
+  the map.
+- **Lines**: badge grid grouped into trams, trolleybuses, metrolines (M), buses,
+  night lines and others. A line shows its route variants (patterns with
+  identical stops are merged) as a timeline, a swap-direction button, and per
+  stop a full-day timetable grouped by hour with a date picker.
+- **Map**: MapLibre with all stops (from zoom 12.5) and live vehicles from
+  `vehiclePositions`, polled every 15 s while the map is visible. Tapping a
+  vehicle opens its trip, tapping a stop opens its board. "My location" centres
+  the map on the phone. A trip can be drawn as a line through its stops.
+- **Planner**: from and to with a swap button, "depart at" or "arrive by", date
+  and time, earlier or later connections. Each card shows the line sequence,
+  duration, changes and live status per ride; tapping a ride opens the trip.
+- **About**: timetable version and update, offline map download, widget stop,
+  sources and licences.
+- **Widget** (Glance): the next 6 departures with live delays for the stop
+  pinned from a board, or the first favourite. It refreshes every 30 minutes,
+  on its refresh button, and when the pinned stop changes. Tapping it opens
+  that stop's board.
 
 Navigation is a small saveable back stack (`Navigator`). The system back button
 pops it, and switching tabs clears it. Planner results live in `PlannerState`,
 so they survive opening a trip.
+
+### Look
+
+- Fixed brand colour scheme (green `#0B6E4F`) in light and dark, Material 3
+  icons, adaptive launcher icon with a monochrome layer.
+- Line badge colours are the app's own: the feed's `route_color` values are
+  mostly black badges with random text colours. Trams red, trolleybuses teal,
+  metrolines orange, night lines navy, replacement (Z) amber, letter lines
+  slate, other buses blue.
+
+### Map tiles
+
+- Online (default): OpenFreeMap `positron` style, no API key.
+- Offline: About → "Download offline map" fetches `map-silesia` from the GitHub
+  release (about 137 MB, sha256 checked) into app storage. The app then uses
+  `assets/map/offline-style.json`, a small hand-written style for the Protomaps
+  v4 tile schema, with `pmtiles://file://…`. Label glyphs for Latin, Polish and
+  punctuation ranges of Noto Sans Regular are bundled in `assets/fonts`.
+
+### Screenshots
+
+`ScreenshotTest` (Robolectric + Roborazzi) renders every screen except the map
+with the latest real package. CI downloads the package from `data-latest`, runs
+`:app:recordRoborazziDebug` and uploads `busowi-screenshots`. Locally the test
+is skipped unless `BUSOWI_PACKAGE` is set and an Android SDK is available.
 
 ## Live delays
 
@@ -82,23 +120,26 @@ so they survive opening a trip.
 
 ## Trip planner
 
-- Connection Scan Algorithm over the service day's connections. That includes
+- Connection Scan Algorithm over the service day's connections, including
   previous-day trips running after midnight that started at or after 20:00.
+- The scan keeps one label per number of rides (up to 5), so a search returns
+  the fastest journey plus faster-to-board alternatives with fewer changes that
+  arrive at most 30 minutes later. Journeys that another option beats on
+  departure, arrival and changes are dropped (`paretoFilter`).
+- Arrive-by: a reverse scan finds the latest departure that still reaches the
+  target by the deadline, then a forward search from an hour earlier keeps the
+  journeys arriving in time.
 - Walking transfers go to stops within 400 m, at 1.2 m/s with a 1.25 detour
   factor. Changing vehicles needs 60 s.
 - Four options per search; "earlier" searches from 90 minutes before the first
-  result, "later" from just after the last one. After each result the search repeats from just after the
-  previous first departure. A later option with the same arrival replaces the
-  earlier one.
+  result, "later" from just after the last one.
 - Measured on the Pi 5 with the 2026-12-11 package: 569k connections load in
-  about 1.0 s, and a Gliwice → Sosnowiec query takes about 40 ms. Phone timings
-  are still to be measured.
-- Known limitation: the planner only optimizes arrival time, so it can suggest
-  pointless one-stop changes. Fixing that needs a search that also minimizes
-  transfers (multi-criteria).
+  about 1.0 s, and a Gliwice → Sosnowiec query takes about 70 ms.
 
 ## Not yet built
 
-Offline map (MapLibre, with the `map-silesia` PMTiles plus style, fonts and
-sprites), live vehicle positions, service alerts, arrive-by planning, home-screen
-widget, and release signing.
+- Service alerts: the GZM GTFS-RT server has no alerts feed (`serviceAlerts`
+  and `alerts` return 404 on 2026-12-11).
+- Release signing and store listing (Phase 3/4).
+- Street shapes for trip lines (the package has no `shapes.txt`; trips are
+  drawn stop to stop).

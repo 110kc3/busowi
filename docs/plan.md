@@ -50,22 +50,24 @@ live delays that keep updating, pulled forward from Phase 3.
   - nearby stops from the phone's location;
   - open a stop in another maps app;
   - planner: swap from and to, choose date and time, earlier and later connections.
-- [ ] Parity batch 2: map with stops and live vehicle positions, service alerts,
-  arrive-by planning, fewer pointless changes, departure reminders.
-- [ ] Offline map (MapLibre + `map-silesia` PMTiles, about 137 MB at zoom 15:
-  optional download, consider zoom 14).
+- [x] Owner request 2026-12-11 "finish the app, fix graphics" (commit `0f107d2`):
+  new visual design (brand theme, icons, line colours, adaptive icon), live
+  vehicle map with stops, trip and stop map views, online map with optional
+  offline PMTiles download, home-screen widget, arrive-by planning, fewer
+  pointless changes, recent stops and lines per stop. Screenshots of every
+  screen are rendered in CI from the real package.
 - [ ] Gate: departures match ZTM in spot checks; the planner is fast on a cheap phone.
 
 ## Phase 3: Live data and widget
 
-- Delays: done in Phase 2.
-- Home-screen widget with the next departures.
+- Delays, live vehicles and the widget: done in Phase 2.
+- Release signing key (owner decision: where the key lives).
 - Google Play closed testing (required for personal developer accounts).
 
 ## Phase 4: Release and extras
 
 - Google Play (one-time US$25), F-Droid and direct APK.
-- Later: live vehicles on the map, service alerts, maybe iOS.
+- Later: service alerts if GZM publishes a feed, maybe iOS.
 
 ## Legal
 

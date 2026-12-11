@@ -15,7 +15,7 @@
     <string name="live_unavailable">Scheduled times only: no live data</string>
     <string name="live_connecting">Connecting to live data…</string>
     <string name="no_departures">No departures in the next 3 hours</string>
-    <string name="platform">stop %1$s</string>
+    <string name="platform">platform %1$s</string>
     <string name="in_minutes">in %1$d min</string>
     <string name="now_departing">now</string>
     <string name="on_time">on time</string>
@@ -31,7 +31,10 @@
     <string name="no_journeys">No connection found</string>
     <string name="walk_to">Walk to %1$s (%2$d min)</string>
     <string name="duration_minutes">%1$d min</string>
-    <string name="changes">%1$d changes</string>
+    <plurals name="changes">
+        <item quantity="one">%1$d change</item>
+        <item quantity="other">%1$d changes</item>
+    </plurals>
     <string name="direct">direct</string>
     <string name="loading_data">Opening timetable…</string>
     <string name="downloading_data">Downloading timetable (about 4 MB)…</string>
@@ -116,4 +119,5 @@
     <string name="offline_map_failed">Download failed: %1$s</string>
     <string name="sources">Sources and licences</string>
     <string name="about_map">Map data © OpenStreetMap contributors. Online tiles by OpenFreeMap, offline tiles by Protomaps.</string>
+    <string name="more_actions">More actions</string>
 </resources>

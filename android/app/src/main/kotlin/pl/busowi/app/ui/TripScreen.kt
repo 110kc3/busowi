@@ -178,11 +178,6 @@ private fun TripStopRow(
                 overflow = TextOverflow.Ellipsis,
             )
             Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(
-                    stringResource(R.string.platform, stop.stop.stop.code),
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
                 if (isNext) Text(
                     stringResource(R.string.next_stop),
                     style = MaterialTheme.typography.labelMedium,

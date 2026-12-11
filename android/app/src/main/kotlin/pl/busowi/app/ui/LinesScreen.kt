@@ -182,11 +182,6 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
-                        Text(
-                            stringResource(R.string.platform, stop.code),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
                     }
                     Icon(Icons.Filled.Schedule, contentDescription = stringResource(R.string.timetable), tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
@@ -217,7 +212,7 @@ fun LineTimetableScreen(screen: Screen.LineTimetable, timetable: Timetable, navi
             title = {
                 Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     route?.let { RouteBadge(it.style, large = true) }
-                    TitleText(stop?.let { "${it.name} (${it.code})" }.orEmpty())
+                    TitleText(stop?.name.orEmpty())
                 }
             },
             navigator = navigator,

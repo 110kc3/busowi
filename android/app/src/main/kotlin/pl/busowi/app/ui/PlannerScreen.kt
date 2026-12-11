@@ -42,6 +42,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -270,7 +271,7 @@ private fun JourneyCard(journey: Journey, snapshot: RealtimeSnapshot?, now: Inst
             val startsIn = minutesUntil(journey.departure, now)
             Text(
                 listOfNotNull(
-                    if (changes == 0) stringResource(R.string.direct) else stringResource(R.string.changes, changes),
+                    if (changes == 0) stringResource(R.string.direct) else pluralStringResource(R.plurals.changes, changes, changes),
                     if (startsIn in 0..90) stringResource(R.string.leaves_in, startsIn) else null,
                 ).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
@@ -311,7 +312,7 @@ private fun RideLegRow(leg: RideLeg, snapshot: RealtimeSnapshot?, onClick: () ->
         Column(Modifier.weight(1f)) {
             Text("${clock(leg.departure)}  ${leg.from.name}", fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
             Text(
-                "→ ${leg.headsign} · ${stringResource(R.string.platform, leg.from.code)}",
+                listOfNotNull("→ ${leg.headsign}", platformLabel(leg.from.code)).joinToString(" · "),
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 maxLines = 1,

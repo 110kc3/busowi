@@ -390,7 +390,7 @@ private fun stopsCollection(timetable: Timetable): FeatureCollection =
             group.stops.map { stop ->
                 Feature.fromGeometry(Point.fromLngLat(stop.lon, stop.lat)).apply {
                     addStringProperty("name", group.name)
-                    addStringProperty("label", "${group.name} ${stop.code}")
+                    addStringProperty("label", listOfNotNull(group.name, postNumber(stop.code)).joinToString(" "))
                 }
             }
         },

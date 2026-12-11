@@ -50,6 +50,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -276,17 +279,35 @@ fun StopBoard(
     Column(modifier.fillMaxSize()) {
         BackTopBar({ TitleText(group.name) }, navigator) {
             ActionIcon(Icons.Filled.Map, stringResource(R.string.show_on_map)) { navigator.push(Screen.StopMap(group.name)) }
-            ActionIcon(Icons.Filled.Widgets, stringResource(R.string.widget_set)) {
-                favourites.setWidgetStop(group.name)
-                scope.launch { refreshDepartureWidgets(context) }
-                Toast.makeText(context, widgetMessage, Toast.LENGTH_SHORT).show()
-            }
-            ActionIcon(Icons.Filled.Navigation, stringResource(R.string.open_in_maps)) { openInMaps(context, group.stops.first()) }
             ActionIcon(
                 if (isFavourite) Icons.Filled.Star else Icons.Filled.StarBorder,
                 stringResource(if (isFavourite) R.string.remove_favourite else R.string.add_favourite),
                 tint = if (isFavourite) MaterialTheme.colorScheme.primary else null,
             ) { favourites.toggle(group.name) }
+            Box {
+                var menuOpen by remember { mutableStateOf(false) }
+                ActionIcon(Icons.Filled.MoreVert, stringResource(R.string.more_actions)) { menuOpen = true }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.widget_set)) },
+                        leadingIcon = { Icon(Icons.Filled.Widgets, null) },
+                        onClick = {
+                            menuOpen = false
+                            favourites.setWidgetStop(group.name)
+                            scope.launch { refreshDepartureWidgets(context) }
+                            Toast.makeText(context, widgetMessage, Toast.LENGTH_SHORT).show()
+                        },
+                    )
+                    DropdownMenuItem(
+                        text = { Text(stringResource(R.string.open_in_maps)) },
+                        leadingIcon = { Icon(Icons.Filled.Navigation, null) },
+                        onClick = {
+                            menuOpen = false
+                            openInMaps(context, group.stops.first())
+                        },
+                    )
+                }
+            }
         }
         LiveBanner(liveState, now)
         Row(
@@ -376,7 +397,7 @@ private fun DepartureRow(
         },
         supportingContent = {
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text(stringResource(R.string.platform, platform), style = MaterialTheme.typography.bodySmall)
+                platformLabel(platform)?.let { Text(it, style = MaterialTheme.typography.bodySmall) }
                 if (past && !live) {
                     Text(stringResource(R.string.departed), style = MaterialTheme.typography.labelMedium)
                 } else {

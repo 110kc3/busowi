@@ -139,3 +139,11 @@ fun StatusLabel(status: LiveStatus) {
         Text(text, color = color, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.SemiBold)
     }
 }
+
+private val POST_CODE = Regex("""^\d+-\d{3}(\d{2})[a-z]?$""")
+
+fun postNumber(code: String): String? =
+    POST_CODE.matchEntire(code)?.groupValues?.get(1)?.trimStart('0')?.ifEmpty { null }
+
+@Composable
+fun platformLabel(code: String): String? = postNumber(code)?.let { stringResource(R.string.platform, it) }
