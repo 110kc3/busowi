@@ -70,6 +70,8 @@
     <string name="departures">Departures</string>
     <string name="variant_trips">%1$d trips</string>
     <string name="no_departures_day">No departures on this day</string>
+    <string name="trip_not_in_timetable">This trip is not in the current timetable</string>
+    <string name="line_not_in_timetable">This line or stop is not in the current timetable</string>
     <string name="departed">departed</string>
     <string name="earlier_journeys">Earlier connections</string>
     <string name="later_journeys">Later connections</string>

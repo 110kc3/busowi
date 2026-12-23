@@ -18,9 +18,9 @@ class RouteCatalog(routes: List<Route>) {
 
     val all: List<Route> = routes.sortedWith(compareBy(naturalRouteOrder) { it.style })
 
-    private val byId = all.associateBy { it.id }
+    private val byKey = all.associateBy { it.key }
 
-    fun route(id: Int): Route? = byId[id]
+    fun route(key: String): Route? = byKey[key]
 
     fun search(query: String, limit: Int = 40): List<Route> {
         val normalized = normalizeForSearch(query).replace(" ", "")

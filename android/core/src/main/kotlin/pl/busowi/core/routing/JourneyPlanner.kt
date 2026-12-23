@@ -3,6 +3,7 @@ package pl.busowi.core.routing
 import pl.busowi.core.data.RouteStyle
 import pl.busowi.core.data.Stop
 import pl.busowi.core.data.TimetableRepository
+import pl.busowi.core.data.TripKey
 import pl.busowi.core.time.instantOf
 import pl.busowi.core.time.secondsSinceServiceDayStart
 import pl.busowi.core.time.serviceDateAt
@@ -19,6 +20,7 @@ sealed interface JourneyLeg {
 
 data class RideLeg(
     val tripId: Int,
+    val tripKey: TripKey,
     val route: RouteStyle,
     val headsign: String,
     override val from: Stop,
@@ -50,15 +52,18 @@ class JourneyPlanner(private val repository: TimetableRepository, stops: List<St
     private var cachedTable: ConnectionTable? = null
 
     @Synchronized
-    fun connectionsFor(date: LocalDate, previousEveningSeconds: Int = 0): ConnectionTable =
-        cachedTable?.takeIf { it.serviceDate == date && it.previousEveningSeconds >= previousEveningSeconds }
-            ?: ConnectionTable.load(repository, date, previousEveningSeconds).also { cachedTable = it }
+    fun connectionsFor(date: LocalDate, previousEveningSeconds: Int = 0, nextMorningSeconds: Int = 0): ConnectionTable =
+        cachedTable?.takeIf {
+            it.serviceDate == date && it.previousEveningSeconds >= previousEveningSeconds &&
+                it.nextMorningSeconds >= nextMorningSeconds
+        } ?: ConnectionTable.load(repository, date, previousEveningSeconds, nextMorningSeconds).also { cachedTable = it }
 
     fun plan(origins: Set<Int>, targets: Set<Int>, departure: Instant, alternatives: Int = 4): List<Journey> {
         val date = serviceDateAt(departure)
-        val table = connectionsFor(date)
+        val fromSeconds = secondsSinceServiceDayStart(date, departure)
+        val table = connectionsFor(date, nextMorningSeconds = if (fromSeconds >= EVENING_START_SECONDS) NEXT_MORNING_SECONDS else 0)
         val router = ConnectionScanRouter(table, footpaths, stopCount)
-        return collect(table, router, origins, targets, secondsSinceServiceDayStart(date, departure), alternatives)
+        return collect(table, router, origins, targets, fromSeconds, alternatives)
     }
 
     fun planArrivingBy(origins: Set<Int>, targets: Set<Int>, arrival: Instant, alternatives: Int = 4): List<Journey> {
@@ -144,6 +149,7 @@ class JourneyPlanner(private val repository: TimetableRepository, stops: List<St
                     val summary = summaries.getValue(tripId)
                     legs.add(RideLeg(
                         tripId = tripId,
+                        tripKey = summary.key,
                         route = summary.route,
                         headsign = summary.headsign,
                         from = stop(table.departureStop[leg.enterConnection]),
@@ -178,6 +184,8 @@ fun Journey.duration(): Duration = Duration.between(departure, arrival)
 private val ARRIVE_BY_LOOKBACK_STEPS_SECONDS = listOf(10 * 60, 20 * 60, 40 * 60, 60 * 60)
 private const val EARLY_DEADLINE_SECONDS = 8 * 3600
 private const val PREVIOUS_EVENING_SECONDS = 6 * 3600
+private const val EVENING_START_SECONDS = 18 * 3600
+private const val NEXT_MORNING_SECONDS = 8 * 3600
 
 private data class TimedJourney(val raw: RawJourney, val departure: Int) {
     val arrival: Int get() = raw.arrivalSeconds

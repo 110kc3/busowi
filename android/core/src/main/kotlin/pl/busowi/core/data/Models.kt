@@ -8,7 +8,10 @@ data class Stop(
     val code: String,
     val lat: Double,
     val lon: Double,
+    val key: String,
 )
+
+data class TripKey(val routeKey: String, val shortName: String, val startSeconds: Int, val headsign: String)
 
 data class StopGroup(val name: String, val stops: List<Stop>) {
     val stopIds: Set<Int> get() = stops.mapTo(HashSet()) { it.id }
@@ -23,6 +26,7 @@ data class RouteStyle(
 
 data class ScheduledDeparture(
     val tripId: Int,
+    val tripKey: TripKey,
     val route: RouteStyle,
     val headsign: String,
     val stopId: Int,
@@ -49,7 +53,7 @@ data class PackageInfo(
     val lastDate: LocalDate,
 )
 
-data class Route(val id: Int, val style: RouteStyle, val longName: String)
+data class Route(val id: Int, val key: String, val style: RouteStyle, val longName: String)
 
 data class RouteVariant(
     val pattern: Int,
@@ -57,7 +61,13 @@ data class RouteVariant(
     val headsign: String,
     val tripCount: Int,
     val stops: List<Stop>,
-)
+) {
+    val key: String get() = "$direction:" + stops.joinToString(",") { it.key }
+}
+
+fun List<RouteVariant>.indexToShow(chosenKey: String?, focusStopKey: String?): Int =
+    indexOfFirst { it.key == chosenKey }.takeIf { it >= 0 }
+        ?: indexOfFirst { variant -> variant.stops.any { it.key == focusStopKey } }.coerceAtLeast(0)
 
 data class TripStop(
     val sequence: Int,
@@ -70,9 +80,9 @@ data class TripStop(
 
 data class TripDetails(
     val tripId: Int,
+    val key: TripKey,
     val serviceDate: LocalDate,
     val route: RouteStyle,
-    val routeId: Int,
     val headsign: String,
     val realtimeTripId: String?,
     val stops: List<TripStop>,

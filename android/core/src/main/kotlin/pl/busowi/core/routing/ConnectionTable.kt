@@ -14,6 +14,7 @@ private const val LONGEST_OVERNIGHT_TRIP_SECONDS = 4 * 3600
 class ConnectionTable(
     val serviceDate: LocalDate,
     val previousEveningSeconds: Int,
+    val nextMorningSeconds: Int,
     val departureStop: IntArray,
     val arrivalStop: IntArray,
     val departureTime: IntArray,
@@ -40,15 +41,26 @@ class ConnectionTable(
     }
 
     companion object {
-        fun load(repository: TimetableRepository, serviceDate: LocalDate, previousEveningSeconds: Int = 0): ConnectionTable {
+        fun load(
+            repository: TimetableRepository,
+            serviceDate: LocalDate,
+            previousEveningSeconds: Int = 0,
+            nextMorningSeconds: Int = 0,
+        ): ConnectionTable {
             val builder = Builder(earliestDeparture = -previousEveningSeconds)
             val previousDay = serviceDate.minusDays(1)
             val firstTripStart = SECONDS_PER_DAY - previousEveningSeconds - LONGEST_OVERNIGHT_TRIP_SECONDS
-            val previousDayShift = secondsSinceServiceDayStart(serviceDate, serviceDayStart(previousDay))
-            builder.collect(repository, previousDay, firstTripStart, previousDayShift)
-            builder.collect(repository, serviceDate, 0, shiftSeconds = 0)
-            return builder.build(serviceDate, previousEveningSeconds)
+            builder.collect(repository, previousDay, firstTripStart..Int.MAX_VALUE, shiftBetween(serviceDate, previousDay))
+            builder.collect(repository, serviceDate, 0..Int.MAX_VALUE, shiftSeconds = 0)
+            if (nextMorningSeconds > 0) {
+                val nextDay = serviceDate.plusDays(1)
+                builder.collect(repository, nextDay, 0 until nextMorningSeconds, shiftBetween(serviceDate, nextDay))
+            }
+            return builder.build(serviceDate, previousEveningSeconds, nextMorningSeconds)
         }
+
+        private fun shiftBetween(serviceDate: LocalDate, otherDate: LocalDate): Int =
+            secondsSinceServiceDayStart(serviceDate, serviceDayStart(otherDate))
     }
 
     private class Builder(private val earliestDeparture: Int) {
@@ -64,11 +76,11 @@ class ConnectionTable(
         val tripIds = IntList()
         val tripDates = ArrayList<LocalDate>()
 
-        fun collect(repository: TimetableRepository, date: LocalDate, minimumStart: Int, shiftSeconds: Int) {
+        fun collect(repository: TimetableRepository, date: LocalDate, tripStarts: IntRange, shiftSeconds: Int) {
             var currentTrip = -1
             var denseTrip = -1
             var previous: StopTimeRow? = null
-            repository.forEachStopTimeOn(date, minimumStart) { row ->
+            repository.forEachStopTimeOn(date, tripStarts) { row ->
                 val stopTime = StopTimeRow.from(row, shiftSeconds)
                 if (stopTime.tripId != currentTrip) {
                     currentTrip = stopTime.tripId
@@ -95,7 +107,7 @@ class ConnectionTable(
             canAlight.add(to.dropOffType != NO_DROP_OFF)
         }
 
-        fun build(serviceDate: LocalDate, previousEveningSeconds: Int): ConnectionTable {
+        fun build(serviceDate: LocalDate, previousEveningSeconds: Int, nextMorningSeconds: Int): ConnectionTable {
             val count = departureTime.size
             val keys = LongArray(count) { (departureTime[it].toLong() shl 32) or it.toLong() }
             keys.sort()
@@ -103,6 +115,7 @@ class ConnectionTable(
             return ConnectionTable(
                 serviceDate = serviceDate,
                 previousEveningSeconds = previousEveningSeconds,
+                nextMorningSeconds = nextMorningSeconds,
                 departureStop = departureStop.permuted(order),
                 arrivalStop = arrivalStop.permuted(order),
                 departureTime = departureTime.permuted(order),

@@ -9,7 +9,7 @@ data class FoundJourney(val departure: Int, val arrival: Int, val rides: Int)
 
 class ExhaustiveJourneys(private val trips: List<List<Call>>, positions: List<Pair<Double, Double>>) {
     private val stops = positions.indices
-    private val footpaths = Footpaths.build(positions.mapIndexed { id, (lat, lon) -> Stop(id, "Stop $id", "", lat, lon) })
+    private val footpaths = Footpaths.build(positions.mapIndexed { id, (lat, lon) -> Stop(id, "Stop $id", "", lat, lon, "s$id") })
 
     private data class Candidate(val journey: FoundJourney, val lastConnectionDeparture: Int)
 

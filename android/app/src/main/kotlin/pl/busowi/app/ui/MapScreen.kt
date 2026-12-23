@@ -87,6 +87,8 @@ import pl.busowi.core.data.TripDetails
 import java.io.File
 import java.time.Duration
 import kotlin.coroutines.resume
+import pl.busowi.core.data.TripKey
+import pl.busowi.core.navigation.Screen
 
 private const val ONLINE_STYLE = "https://tiles.openfreemap.org/styles/positron"
 private const val OFFLINE_STYLE_ASSET = "map/offline-style.json"
@@ -136,10 +138,10 @@ fun MapScreen(
     val stopFeatures = remember(timetable) { stopsCollection(timetable) }
     val trip by produceState<TripDetails?>(null, focus, timetable) {
         if (focus is Screen.TripMap) {
-            value = withContext(Dispatchers.IO) { timetable.repository.tripDetails(focus.tripId, focus.serviceDate) }
+            value = withContext(Dispatchers.IO) { timetable.repository.tripDetails(focus.trip, focus.serviceDate) }
         }
     }
-    val focusTripId = (focus as? Screen.TripMap)?.tripId
+    val focusTrip = (focus as? Screen.TripMap)?.trip
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { results ->
         if (results.values.any { it }) scope.launch { showMyLocation(context, map, style) }
     }
@@ -176,9 +178,9 @@ fun MapScreen(
         }
     }
 
-    LaunchedEffect(style, vehicleState, focusTripId) {
+    LaunchedEffect(style, vehicleState, focusTrip) {
         val ready = style ?: return@LaunchedEffect
-        ready.getSourceAs<GeoJsonSource>(VEHICLES_SOURCE)?.setGeoJson(vehiclesCollection(vehicleState.vehicles, focusTripId))
+        ready.getSourceAs<GeoJsonSource>(VEHICLES_SOURCE)?.setGeoJson(vehiclesCollection(vehicleState.vehicles, focusTrip))
     }
 
     LaunchedEffect(style, trip) {
@@ -246,7 +248,7 @@ fun MapScreen(
             when (val selected = selection) {
                 is MapSelection.Vehicle -> vehicleState.vehicles.firstOrNull { it.position.vehicleId == selected.vehicleId }?.let { vehicle ->
                     VehicleCard(vehicle, onClose = { selection = null }) { trip ->
-                        navigator.push(Screen.Trip(trip.summary.tripId, trip.serviceDate, null))
+                        navigator.push(Screen.Trip(trip.summary.key, trip.serviceDate, null))
                     }
                 }
                 is MapSelection.StopPlace -> StopCard(selected.group, timetable, onClose = { selection = null }) {
@@ -396,7 +398,7 @@ private fun stopsCollection(timetable: Timetable): FeatureCollection =
         },
     )
 
-private fun vehiclesCollection(vehicles: List<LiveVehicle>, focusTripId: Int?): FeatureCollection =
+private fun vehiclesCollection(vehicles: List<LiveVehicle>, focusTrip: TripKey?): FeatureCollection =
     FeatureCollection.fromFeatures(
         vehicles.map { vehicle ->
             val route = vehicle.trip?.summary?.route
@@ -405,7 +407,7 @@ private fun vehiclesCollection(vehicles: List<LiveVehicle>, focusTripId: Int?): 
                 addStringProperty("route", route?.shortName ?: "?")
                 addStringProperty("color", route?.let { routeColor(it).hex() } ?: "#78909C")
                 addStringProperty("textColor", route?.let { routeTextColor(it).hex() } ?: "#FFFFFF")
-                addBooleanProperty("focus", focusTripId != null && vehicle.trip?.summary?.tripId == focusTripId)
+                addBooleanProperty("focus", focusTrip != null && vehicle.trip?.summary?.key == focusTrip)
             }
         },
     )

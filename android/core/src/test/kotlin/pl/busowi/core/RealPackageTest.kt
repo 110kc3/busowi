@@ -130,6 +130,56 @@ class RealPackageTest {
     }
 
     @Test
+    fun findsNightAndMorningJourneysFromTheEveningOnTheRealPackage() {
+        assumeTrue(packagePath.isNotEmpty())
+        JdbcSqlDatabase.open(packagePath).use { database ->
+            val repository = TimetableRepository(database)
+            val stops = repository.stops()
+            val search = StopSearch(stops)
+            val planner = JourneyPlanner(repository, stops)
+            val day = busyDay(repository)
+            val origins = search.search("gliwice centrum przesiadkowe").first().stopIds
+            val targets = search.search("sosnowiec dworzec pkp").first().stopIds
+            val nextDayFirst = planner.plan(origins, targets, instantOf(day.plusDays(1), 60)).first()
+            listOf(17 * 3600, 18 * 3600, 23 * 3600, 23 * 3600 + 1800, 23 * 3600 + 3000).forEach { seconds ->
+                lateinit var journeys: List<Journey>
+                val firstMillis = measureTimeMillis { planner.plan(origins, targets, instantOf(day, seconds)) }
+                val millis = measureTimeMillis { journeys = planner.plan(origins, targets, instantOf(day, seconds)) }
+                println("Depart ${clock(seconds)}: ${journeys.map { clock(secondsOf(day, it.departure)) + "->" + clock(secondsOf(day, it.arrival)) }}, first $firstMillis ms, then $millis ms")
+                assertTrue(journeys.isNotEmpty())
+                if (seconds >= 23 * 3600) assertTrue(journeys.any { it.departure == nextDayFirst.departure && it.arrival == nextDayFirst.arrival })
+            }
+        }
+    }
+
+    @Test
+    fun tripKeysFindTheSameTripsInAnOlderRealPackage() {
+        val olderPath = System.getenv("BUSOWI_OLDER_PACKAGE").orEmpty()
+        assumeTrue(packagePath.isNotEmpty() && olderPath.isNotEmpty())
+        JdbcSqlDatabase.open(packagePath).use { database ->
+            JdbcSqlDatabase.open(olderPath).use { olderDatabase ->
+                val repository = TimetableRepository(database)
+                val older = TimetableRepository(olderDatabase)
+                val day = busyDay(repository)
+                var checked = 0
+                var renumbered = 0
+                StopSearch(older.stops()).groups.filterIndexed { index, _ -> index % 40 == 0 }.forEach { group ->
+                    older.departuresBetween(group.stopIds, instantOf(day, 0), instantOf(day, 24 * 3600), 5).forEach { departure ->
+                        val opened = older.tripDetails(departure.tripKey, departure.serviceDate)!!
+                        assertEquals(departure.tripId, opened.tripId)
+                        val shown = repository.tripDetails(departure.tripKey, departure.serviceDate)!!
+                        assertEquals(opened.stops.map { it.stop.key to it.departureSeconds }, shown.stops.map { it.stop.key to it.departureSeconds })
+                        checked++
+                        if (opened.tripId != shown.tripId) renumbered++
+                    }
+                }
+                println("Trips checked in both packages: $checked, with another number: $renumbered")
+                assertTrue(checked > 100)
+            }
+        }
+    }
+
+    @Test
     fun arriveByMatchesAFullScanOnTheRealPackage() {
         assumeTrue(packagePath.isNotEmpty())
         JdbcSqlDatabase.open(packagePath).use { database ->

@@ -47,6 +47,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import pl.busowi.app.BusowiApplication
 import pl.busowi.app.R
 import pl.busowi.app.data.DataState
+import pl.busowi.core.navigation.Screen
 
 enum class Tab(val label: Int, val selectedIcon: ImageVector, val icon: ImageVector) {
     STOPS(R.string.tab_stops, Icons.Filled.Place, Icons.Outlined.Place),

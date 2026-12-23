@@ -15,6 +15,7 @@ Project root: `android/` (Gradle 9.9.4, AGP 9.5.3, Kotlin 2.5.0, Compose BOM 202
 machine without an Android SDK. The Pi has only a Java runtime, so `core` targets
 JVM 17 bytecode without a Gradle toolchain. The optional variables run
 `RealPackageTest` against a real data package and a saved trip-updates file.
+`BUSOWI_OLDER_PACKAGE` adds a comparison of trip keys with an older package.
 
 ## Data package
 
@@ -71,6 +72,15 @@ Navigation is a small saveable back stack (`Navigator`). The system back button
 pops it, and switching tabs clears it. Planner results live in `PlannerState`,
 so they survive opening a trip.
 
+The integer ids of trips, routes and stops change in each data package. Screens
+(`Screen` in `core`) therefore hold stable keys: the GTFS route and stop ids, and
+a `TripKey` (route, trip number, start time and headsign) plus the service date.
+After a timetable update, or when Android restores the app, the key is looked up
+in the current package. When no trip or more than one trip fits, the screen says
+that the trip is not in the current timetable. Screens that an older app version
+saved with integer ids are dropped. Between the packages of 21 and 22 December
+2026, all 322,734 shared trip dates kept the same key and the same stops.
+
 ### Look
 
 - Fixed brand colour scheme (green `#0B6E4F`) in light and dark, Material 3
@@ -126,6 +136,8 @@ is skipped unless `BUSOWI_PACKAGE` is set and an Android SDK is available.
 
 - Connection Scan Algorithm over the service day's connections, including
   previous-day trips running after midnight that started at or after 20:00.
+- Depart-at searches from 18:00 also load the trips of the next service day that
+  start before 08:00, so night and first morning trips are found before midnight.
 - The scan keeps one label per number of rides (up to 5), so a search returns
   the fastest journey plus faster-to-board alternatives with fewer changes that
   arrive at most 30 minutes later. Journeys that another option beats on
@@ -149,6 +161,8 @@ is skipped unless `BUSOWI_PACKAGE` is set and an Android SDK is available.
   00:30, 09:00 and 17:00): arrive-by takes 5 to 155 ms and depart-at 1 to 60 ms.
   The table with the previous evening has 643k connections instead of 554k and
   loads in about 1.7 s. A phone has not been measured.
+- With the next morning included, the first evening search takes about 1.2 s on the
+  Pi 5 and later searches 20 to 40 ms (2026-12-22 package).
 - `ArriveByTest` compares arrive-by with an exhaustive search on 400 random
   networks. `RealPackageTest` compares it with a scan of every departure in the
   real package.

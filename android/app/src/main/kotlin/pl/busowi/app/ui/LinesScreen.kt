@@ -38,7 +38,6 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
@@ -57,7 +56,9 @@ import pl.busowi.app.data.Timetable
 import pl.busowi.core.data.Route
 import pl.busowi.core.data.RouteVariant
 import pl.busowi.core.data.ScheduledDeparture
+import pl.busowi.core.data.indexToShow
 import pl.busowi.core.data.instant
+import pl.busowi.core.navigation.Screen
 import pl.busowi.core.time.TRANSIT_ZONE
 import pl.busowi.core.time.serviceDateAt
 import java.time.Instant
@@ -98,7 +99,7 @@ fun LinesScreen(timetable: Timetable, navigator: Navigator, modifier: Modifier) 
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         routes.forEach { route ->
-                            RouteBadge(route.style, Modifier.clickable { navigator.push(Screen.Line(route.id)) }, large = true)
+                            RouteBadge(route.style, Modifier.clickable { navigator.push(Screen.Line(route.key)) }, large = true)
                         }
                     }
                 }
@@ -109,13 +110,13 @@ fun LinesScreen(timetable: Timetable, navigator: Navigator, modifier: Modifier) 
 
 @Composable
 fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, modifier: Modifier) {
-    val route = remember(screen.routeId, timetable) { timetable.lines.route(screen.routeId) }
-    val variants by produceState<List<RouteVariant>?>(null, screen.routeId, timetable) {
-        value = withContext(Dispatchers.IO) { timetable.repository.routeVariants(screen.routeId) }
+    val route = remember(screen.routeKey, timetable) { timetable.lines.route(screen.routeKey) }
+    val variants by produceState<List<RouteVariant>?>(null, screen.routeKey, timetable) {
+        value = withContext(Dispatchers.IO) { route?.let { timetable.repository.routeVariants(it.id) }.orEmpty() }
     }
-    var chosen by rememberSaveable { mutableIntStateOf(-1) }
+    var chosenKey by rememberSaveable { mutableStateOf<String?>(null) }
     val loaded = variants.orEmpty()
-    val selected = if (chosen in loaded.indices) chosen else defaultVariant(loaded, screen.focusStopId)
+    val selected = remember(loaded, chosenKey) { loaded.indexToShow(chosenKey, screen.focusStopKey) }
     Column(modifier.fillMaxSize()) {
         BackTopBar(
             title = {
@@ -129,7 +130,7 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
             val current = loaded.getOrNull(selected)
             if (current != null && loaded.any { it.direction != current.direction }) {
                 ActionIcon(Icons.Filled.SwapHoriz, stringResource(R.string.swap)) {
-                    chosen = loaded.indexOfFirst { it.direction != current.direction }
+                    chosenKey = loaded.first { it.direction != current.direction }.key
                 }
             }
         }
@@ -138,7 +139,11 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
             HintText(stringResource(R.string.loading_data))
             return@Column
         }
-        val variant = list.getOrNull(selected) ?: return@Column
+        val variant = list.getOrNull(selected)
+        if (variant == null) {
+            HintText(stringResource(R.string.line_not_in_timetable))
+            return@Column
+        }
         Row(
             modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()).padding(horizontal = 12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -146,7 +151,7 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
             list.forEachIndexed { index, option ->
                 FilterChip(
                     selected = index == selected,
-                    onClick = { chosen = index },
+                    onClick = { chosenKey = option.key },
                     label = { Text("→ ${option.headsign} · ${stringResource(R.string.variant_trips, option.tripCount)}") },
                 )
             }
@@ -157,7 +162,7 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clickable { navigator.push(Screen.LineTimetable(screen.routeId, stop.id)) }
+                        .clickable { navigator.push(Screen.LineTimetable(screen.routeKey, stop.key)) }
                         .height(56.dp)
                         .padding(horizontal = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
@@ -178,7 +183,7 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
                     Column(Modifier.weight(1f)) {
                         Text(
                             stop.name,
-                            fontWeight = if (stop.id == screen.focusStopId || index == 0 || index == variant.stops.lastIndex) FontWeight.Bold else FontWeight.Normal,
+                            fontWeight = if (stop.key == screen.focusStopKey || index == 0 || index == variant.stops.lastIndex) FontWeight.Bold else FontWeight.Normal,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                         )
@@ -190,22 +195,17 @@ fun LineScreen(screen: Screen.Line, timetable: Timetable, navigator: Navigator, 
     }
 }
 
-private fun defaultVariant(variants: List<RouteVariant>, focusStopId: Int?): Int =
-    variants.indexOfFirst { variant -> focusStopId != null && variant.stops.any { it.id == focusStopId } }
-        .takeIf { it >= 0 } ?: 0
-
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LineTimetableScreen(screen: Screen.LineTimetable, timetable: Timetable, navigator: Navigator, modifier: Modifier) {
-    val route = remember(screen.routeId, timetable) { timetable.lines.route(screen.routeId) }
-    val stop = remember(screen.stopId, timetable) {
-        timetable.search.groups.firstNotNullOfOrNull { group -> group.stops.firstOrNull { it.id == screen.stopId } }
-    }
+    val route = remember(screen.routeKey, timetable) { timetable.lines.route(screen.routeKey) }
+    val stop = remember(screen.stopKey, timetable) { timetable.search.stop(screen.stopKey) }
     var daySeconds by rememberSaveable { mutableStateOf<Long?>(null) }
     val now by rememberNow()
     val date: LocalDate = daySeconds?.let { serviceDateAt(Instant.ofEpochSecond(it)) } ?: serviceDateAt(now)
     val departures by produceState<List<ScheduledDeparture>?>(null, screen, timetable, date) {
-        value = withContext(Dispatchers.IO) { timetable.repository.routeDeparturesOn(screen.routeId, screen.stopId, date) }
+        value = if (route == null || stop == null) emptyList()
+        else withContext(Dispatchers.IO) { timetable.repository.routeDeparturesOn(route.id, stop.id, date) }
     }
     Column(modifier.fillMaxSize()) {
         BackTopBar(
@@ -229,6 +229,7 @@ fun LineTimetableScreen(screen: Screen.LineTimetable, timetable: Timetable, navi
         )
         val list = departures
         when {
+            route == null || stop == null -> HintText(stringResource(R.string.line_not_in_timetable))
             list == null -> HintText(stringResource(R.string.loading_data))
             list.isEmpty() -> HintText(stringResource(R.string.no_departures_day))
             else -> {
@@ -257,7 +258,7 @@ fun LineTimetableScreen(screen: Screen.LineTimetable, timetable: Timetable, navi
                                                 RoundedCornerShape(6.dp),
                                             )
                                             .clickable {
-                                                navigator.push(Screen.Trip(departure.tripId, departure.serviceDate, departure.sequence))
+                                                navigator.push(Screen.Trip(departure.tripKey, departure.serviceDate, departure.sequence))
                                             }
                                             .padding(horizontal = 8.dp, vertical = 4.dp),
                                     )

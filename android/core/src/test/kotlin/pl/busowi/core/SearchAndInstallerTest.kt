@@ -24,10 +24,10 @@ class SearchAndInstallerTest {
     @Test
     fun searchIgnoresCaseAndPolishDiacritics() {
         val search = StopSearch(listOf(
-            Stop(0, "Katowice Rynek", "01", 0.0, 0.0),
-            Stop(1, "Katowice Rynek", "02", 0.0, 0.0),
-            Stop(2, "Łabędy Strzelców Bytomskich", "01", 0.0, 0.0),
-            Stop(3, "Rynek Katowice Kolejowa", "01", 0.0, 0.0),
+            Stop(0, "Katowice Rynek", "01", 0.0, 0.0, "s0"),
+            Stop(1, "Katowice Rynek", "02", 0.0, 0.0, "s1"),
+            Stop(2, "Łabędy Strzelców Bytomskich", "01", 0.0, 0.0, "s2"),
+            Stop(3, "Rynek Katowice Kolejowa", "01", 0.0, 0.0, "s3"),
         ))
         assertEquals(listOf("Katowice Rynek", "Rynek Katowice Kolejowa"), search.search("kato rynek").map { it.name })
         assertEquals(2, search.search("katowice rynek").first().stops.size)

@@ -76,6 +76,7 @@ import pl.busowi.app.widget.refreshDepartureWidgets
 import pl.busowi.core.data.DepartureWindow
 import pl.busowi.core.data.RouteStyle
 import pl.busowi.core.data.StopGroup
+import pl.busowi.core.navigation.Screen
 import pl.busowi.core.realtime.LiveBoard
 import pl.busowi.core.realtime.LiveDeparture
 import pl.busowi.core.realtime.LiveStatus
@@ -141,7 +142,7 @@ fun StopFinder(timetable: Timetable, favourites: Favourites, navigator: Navigato
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             lines.forEach { route ->
-                                RouteBadge(route.style, Modifier.clickable { navigator.push(Screen.Line(route.id)) }, large = true)
+                                RouteBadge(route.style, Modifier.clickable { navigator.push(Screen.Line(route.key)) }, large = true)
                             }
                         }
                     }
@@ -354,7 +355,7 @@ fun StopBoard(
                         countdown = anchor == null,
                         past = !LiveBoard.isUpcoming(departure, now),
                     ) {
-                        navigator.push(Screen.Trip(departure.departure.tripId, departure.departure.serviceDate, departure.departure.sequence))
+                        navigator.push(Screen.Trip(departure.departure.tripKey, departure.departure.serviceDate, departure.departure.sequence))
                     }
                     HorizontalDivider(Modifier.padding(start = 76.dp), color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f))
                 }

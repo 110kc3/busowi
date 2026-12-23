@@ -71,6 +71,8 @@
     <string name="departures">Odjazdy</string>
     <string name="variant_trips">kursów: %1$d</string>
     <string name="no_departures_day">Brak odjazdów w tym dniu</string>
+    <string name="trip_not_in_timetable">Tego kursu nie ma w obecnym rozkładzie</string>
+    <string name="line_not_in_timetable">Tej linii lub przystanku nie ma w obecnym rozkładzie</string>
     <string name="departed">odjechał</string>
     <string name="earlier_journeys">Wcześniejsze połączenia</string>
     <string name="later_journeys">Późniejsze połączenia</string>

@@ -5,6 +5,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 import pl.busowi.core.data.RouteStyle
 import pl.busowi.core.data.ScheduledDeparture
+import pl.busowi.core.data.TripKey
 import pl.busowi.core.realtime.DelayResolver
 import pl.busowi.core.realtime.LiveBoard
 import pl.busowi.core.realtime.LiveStatus
@@ -82,6 +83,7 @@ class RealtimeTest {
 
     private fun departure(realtimeId: String?, minute: Int, sequence: Int = 3) = ScheduledDeparture(
         tripId = minute,
+        tripKey = TripKey("r1", "1/$minute", 8 * 3600, "X"),
         route = RouteStyle("1", 3, "", ""),
         headsign = "X",
         stopId = 0,

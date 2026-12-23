@@ -54,6 +54,7 @@ import kotlinx.coroutines.withContext
 import pl.busowi.app.R
 import pl.busowi.app.data.LiveFeed
 import pl.busowi.app.data.Timetable
+import pl.busowi.core.navigation.Screen
 import pl.busowi.core.realtime.DelayResolver
 import pl.busowi.core.realtime.LiveStatus
 import pl.busowi.core.realtime.RealtimeSnapshot
@@ -179,7 +180,7 @@ fun PlannerScreen(timetable: Timetable, liveFeed: LiveFeed, state: PlannerState,
         }
         items(results.orEmpty()) { journey ->
             JourneyCard(journey, snapshot, now) { leg ->
-                navigator.push(Screen.Trip(leg.tripId, leg.serviceDate, leg.boardingSequence))
+                navigator.push(Screen.Trip(leg.tripKey, leg.serviceDate, leg.boardingSequence))
             }
         }
         if (!results.isNullOrEmpty()) {

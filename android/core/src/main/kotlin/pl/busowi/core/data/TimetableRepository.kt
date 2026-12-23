@@ -32,8 +32,8 @@ class TimetableRepository(private val database: SqlDatabase) {
     }
 
     fun stops(): List<Stop> =
-        database.query("select id, name, code, lat, lon from stops order by id") {
-            Stop(it.int(0), it.string(1), it.string(2), it.double(3), it.double(4))
+        database.query("select id, name, code, lat, lon, gtfs_id from stops order by id") {
+            Stop(it.int(0), it.string(1), it.string(2), it.double(3), it.double(4), it.string(5))
         }
 
     fun departures(
@@ -115,7 +115,8 @@ class TimetableRepository(private val database: SqlDatabase) {
         val sql = """
             select t.id, r.short_name, r.type, r.color, r.text_color, t.headsign, ps.stop, ps.seq,
                    t.start_time + ps.departure_offset as departure,
-                   (select tr.realtime_trip_id from trip_realtime tr where tr.trip = t.id and tr.date = ?)
+                   (select tr.realtime_trip_id from trip_realtime tr where tr.trip = t.id and tr.date = ?),
+                   r.gtfs_id, t.short_name, t.start_time
             from pattern_stops ps
             join patterns p on p.id = ps.pattern
             join trips t on t.pattern = ps.pattern
@@ -134,6 +135,7 @@ class TimetableRepository(private val database: SqlDatabase) {
         return database.query(sql, args) {
             ScheduledDeparture(
                 tripId = it.int(0),
+                tripKey = TripKey(it.string(10), it.string(11), it.int(12), it.string(5)),
                 route = RouteStyle(it.string(1), it.int(2), it.string(3), it.string(4)),
                 headsign = it.string(5),
                 stopId = it.int(6),
@@ -163,8 +165,8 @@ class TimetableRepository(private val database: SqlDatabase) {
     }
 
     fun routes(): List<Route> =
-        database.query("select id, short_name, type, color, text_color, long_name from routes") {
-            Route(it.int(0), RouteStyle(it.string(1), it.int(2), it.string(3), it.string(4)), it.string(5))
+        database.query("select id, short_name, type, color, text_color, long_name, gtfs_id from routes") {
+            Route(it.int(0), it.string(6), RouteStyle(it.string(1), it.int(2), it.string(3), it.string(4)), it.string(5))
         }
 
     fun routeVariants(routeId: Int): List<RouteVariant> {
@@ -189,27 +191,40 @@ class TimetableRepository(private val database: SqlDatabase) {
     private fun patternStops(pattern: Int): List<Stop> =
         database.query(
             """
-            select s.id, s.name, s.code, s.lat, s.lon
+            select s.id, s.name, s.code, s.lat, s.lon, s.gtfs_id
             from pattern_stops ps join stops s on s.id = ps.stop
             where ps.pattern = ?
             order by ps.seq
             """.trimIndent(),
             listOf(pattern),
-        ) { Stop(it.int(0), it.string(1), it.string(2), it.double(3), it.double(4)) }
+        ) { Stop(it.int(0), it.string(1), it.string(2), it.double(3), it.double(4), it.string(5)) }
+
+    fun tripDetails(key: TripKey, date: LocalDate): TripDetails? = tripIdFor(key, date)?.let { tripDetails(it, date) }
+
+    private fun tripIdFor(key: TripKey, date: LocalDate): Int? =
+        database.query(
+            """
+            select t.id
+            from trips t
+            join routes r on r.id = t.route
+            join calendar_dates cd on cd.calendar = t.calendar and cd.date = ?
+            where r.gtfs_id = ? and t.short_name = ? and t.start_time = ? and t.headsign = ?
+            """.trimIndent(),
+            listOf(date.toGtfsInt(), key.routeKey, key.shortName, key.startSeconds, key.headsign),
+        ) { it.int(0) }.singleOrNull()
 
     fun tripDetails(tripId: Int, date: LocalDate): TripDetails? {
         val header = database.query(
             """
-            select r.short_name, r.type, r.color, r.text_color, t.headsign, t.route
+            select t.id, r.short_name, r.type, r.color, r.text_color, t.headsign, r.gtfs_id, t.short_name, t.start_time
             from trips t join routes r on r.id = t.route
             where t.id = ?
             """.trimIndent(),
             listOf(tripId),
-        ) { RouteStyle(it.string(0), it.int(1), it.string(2), it.string(3)) to (it.string(4) to it.int(5)) }
-            .firstOrNull() ?: return null
+        ) { it.tripSummary() }.firstOrNull() ?: return null
         val stops = database.query(
             """
-            select ps.seq, s.id, s.name, s.code, s.lat, s.lon,
+            select ps.seq, s.id, s.name, s.code, s.lat, s.lon, s.gtfs_id,
                    t.start_time + ps.arrival_offset, t.start_time + ps.departure_offset,
                    ps.pickup_type, ps.drop_off_type
             from trips t
@@ -222,19 +237,19 @@ class TimetableRepository(private val database: SqlDatabase) {
         ) {
             TripStop(
                 sequence = it.int(0),
-                stop = Stop(it.int(1), it.string(2), it.string(3), it.double(4), it.double(5)),
-                arrivalSeconds = it.int(6),
-                departureSeconds = it.int(7),
-                pickupType = it.int(8),
-                dropOffType = it.int(9),
+                stop = Stop(it.int(1), it.string(2), it.string(3), it.double(4), it.double(5), it.string(6)),
+                arrivalSeconds = it.int(7),
+                departureSeconds = it.int(8),
+                pickupType = it.int(9),
+                dropOffType = it.int(10),
             )
         }
         return TripDetails(
             tripId = tripId,
+            key = header.key,
             serviceDate = date,
-            route = header.first,
-            routeId = header.second.second,
-            headsign = header.second.first,
+            route = header.route,
+            headsign = header.headsign,
             realtimeTripId = realtimeTripId(tripId, date),
             stops = stops,
         )
@@ -245,14 +260,12 @@ class TimetableRepository(private val database: SqlDatabase) {
         val placeholders = tripIds.joinToString(",") { "?" }
         return database.query(
             """
-            select t.id, r.short_name, r.type, r.color, r.text_color, t.headsign
+            select t.id, r.short_name, r.type, r.color, r.text_color, t.headsign, r.gtfs_id, t.short_name, t.start_time
             from trips t join routes r on r.id = t.route
             where t.id in ($placeholders)
             """.trimIndent(),
             tripIds.toList(),
-        ) {
-            TripSummary(it.int(0), RouteStyle(it.string(1), it.int(2), it.string(3), it.string(4)), it.string(5))
-        }.associateBy { it.tripId }
+        ) { it.tripSummary() }.associateBy { it.tripId }
     }
 
     fun vehicleTrips(realtimeTripIds: Collection<String>, dates: List<LocalDate>): Map<String, VehicleTrip> {
@@ -263,7 +276,8 @@ class TimetableRepository(private val database: SqlDatabase) {
                 val placeholders = chunk.joinToString(",") { "?" }
                 database.forEachRow(
                     """
-                    select tr.realtime_trip_id, t.id, r.short_name, r.type, r.color, r.text_color, t.headsign
+                    select t.id, r.short_name, r.type, r.color, r.text_color, t.headsign, r.gtfs_id, t.short_name, t.start_time,
+                           tr.realtime_trip_id
                     from trip_realtime tr
                     join trips t on t.id = tr.trip
                     join routes r on r.id = t.route
@@ -271,8 +285,7 @@ class TimetableRepository(private val database: SqlDatabase) {
                     """.trimIndent(),
                     listOf<Any>(date.toGtfsInt()) + chunk,
                 ) { row ->
-                    val summary = TripSummary(row.int(1), RouteStyle(row.string(2), row.int(3), row.string(4), row.string(5)), row.string(6))
-                    result[row.string(0)] = VehicleTrip(row.string(0), date, summary)
+                    result[row.string(9)] = VehicleTrip(row.string(9), date, row.tripSummary())
                 }
             }
         }
@@ -285,7 +298,7 @@ class TimetableRepository(private val database: SqlDatabase) {
             listOf(tripId, date.toGtfsInt()),
         ) { it.string(0) }.firstOrNull()
 
-    fun forEachStopTimeOn(date: LocalDate, minimumStartSeconds: Int, consume: (SqlRow) -> Unit) {
+    fun forEachStopTimeOn(date: LocalDate, tripStarts: IntRange, consume: (SqlRow) -> Unit) {
         database.forEachRow(
             """
             select t.id, ps.seq, ps.stop,
@@ -294,10 +307,10 @@ class TimetableRepository(private val database: SqlDatabase) {
             from trips t
             join calendar_dates cd on cd.calendar = t.calendar and cd.date = ?
             join pattern_stops ps on ps.pattern = t.pattern
-            where t.start_time >= ?
+            where t.start_time between ? and ?
             order by t.id, ps.seq
             """.trimIndent(),
-            listOf(date.toGtfsInt(), minimumStartSeconds),
+            listOf(date.toGtfsInt(), tripStarts.first, tripStarts.last),
             consume,
         )
     }
@@ -305,6 +318,13 @@ class TimetableRepository(private val database: SqlDatabase) {
 
 data class VehicleTrip(val realtimeTripId: String, val serviceDate: LocalDate, val summary: TripSummary)
 
-data class TripSummary(val tripId: Int, val route: RouteStyle, val headsign: String)
+data class TripSummary(val tripId: Int, val key: TripKey, val route: RouteStyle, val headsign: String)
+
+private fun SqlRow.tripSummary() = TripSummary(
+    tripId = int(0),
+    key = TripKey(string(6), string(7), int(8), string(5)),
+    route = RouteStyle(string(1), int(2), string(3), string(4)),
+    headsign = string(5),
+)
 
 fun ScheduledDeparture.instant(): Instant = pl.busowi.core.time.instantOf(serviceDate, departureSeconds)

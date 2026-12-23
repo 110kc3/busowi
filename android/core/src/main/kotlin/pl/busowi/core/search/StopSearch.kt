@@ -33,7 +33,11 @@ class StopSearch(stops: List<Stop>) {
 
     private val byName = groups.associateBy { it.name }
 
+    private val byKey = stops.associateBy { it.key }
+
     fun group(name: String): StopGroup? = byName[name]
+
+    fun stop(key: String): Stop? = byKey[key]
 
     fun nearby(lat: Double, lon: Double, limit: Int = 20): List<NearbyGroup> {
         val lonScale = cos(lat * PI / 180)

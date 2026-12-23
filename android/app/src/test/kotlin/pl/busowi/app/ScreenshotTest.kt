@@ -43,6 +43,7 @@ import pl.busowi.app.ui.Screen
 import pl.busowi.app.ui.StopBoard
 import pl.busowi.app.ui.StopFinder
 import pl.busowi.app.ui.TripScreen
+import pl.busowi.core.navigation.Screen
 import pl.busowi.core.realtime.RealtimeClient
 import java.io.File
 import java.time.Instant
@@ -108,7 +109,7 @@ class ScreenshotTest {
         val group = timetable.search.group(rynek)!!
         val departure = timetable.repository.departures(group.stopIds, Instant.now()).first()
         shoot("04-trip") {
-            TripScreen(Screen.Trip(departure.tripId, departure.serviceDate, departure.sequence), timetable, liveFeed, Navigator(emptyList()), Modifier)
+            TripScreen(Screen.Trip(departure.tripKey, departure.serviceDate, departure.sequence), timetable, liveFeed, Navigator(emptyList()), Modifier)
         }
     }
 
@@ -118,14 +119,14 @@ class ScreenshotTest {
     @Test
     fun line() {
         val route = timetable.lines.search("6").first()
-        shoot("06-line") { LineScreen(Screen.Line(route.id), timetable, Navigator(emptyList()), Modifier) }
+        shoot("06-line") { LineScreen(Screen.Line(route.key), timetable, Navigator(emptyList()), Modifier) }
     }
 
     @Test
     fun lineTimetable() {
         val route = timetable.lines.search("6").first()
         val stop = timetable.repository.routeVariants(route.id).first().stops[3]
-        shoot("07-timetable") { LineTimetableScreen(Screen.LineTimetable(route.id, stop.id), timetable, Navigator(emptyList()), Modifier) }
+        shoot("07-timetable") { LineTimetableScreen(Screen.LineTimetable(route.key, stop.key), timetable, Navigator(emptyList()), Modifier) }
     }
 
     @Test

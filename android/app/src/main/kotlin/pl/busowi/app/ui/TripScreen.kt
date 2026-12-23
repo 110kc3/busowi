@@ -47,19 +47,22 @@ import pl.busowi.app.R
 import pl.busowi.app.data.LiveFeed
 import pl.busowi.app.data.Timetable
 import pl.busowi.core.data.TripDetails
+import pl.busowi.core.navigation.Screen
 import pl.busowi.core.realtime.LiveStatus
 import pl.busowi.core.realtime.LiveTrip
 import pl.busowi.core.realtime.LiveTripStop
+
+private class TripLookup(val details: TripDetails?)
 
 @Composable
 fun TripScreen(screen: Screen.Trip, timetable: Timetable, liveFeed: LiveFeed, navigator: Navigator, modifier: Modifier) {
     KeepLiveDataFresh(liveFeed)
     val liveState by liveFeed.state.collectAsStateWithLifecycle()
     val now by rememberNow()
-    val details by produceState<TripDetails?>(null, screen, timetable) {
-        value = withContext(Dispatchers.IO) { timetable.repository.tripDetails(screen.tripId, screen.serviceDate) }
+    val lookup by produceState<TripLookup?>(null, screen, timetable) {
+        value = withContext(Dispatchers.IO) { TripLookup(timetable.repository.tripDetails(screen.trip, screen.serviceDate)) }
     }
-    val trip = details
+    val trip = lookup?.details
     Column(modifier.fillMaxSize()) {
         BackTopBar(
             title = {
@@ -67,7 +70,7 @@ fun TripScreen(screen: Screen.Trip, timetable: Timetable, liveFeed: LiveFeed, na
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        modifier = Modifier.clickable { navigator.push(Screen.Line(trip.routeId)) },
+                        modifier = Modifier.clickable { navigator.push(Screen.Line(trip.key.routeKey)) },
                     ) {
                         RouteBadge(trip.route, large = true)
                         TitleText("→ ${trip.headsign}")
@@ -78,14 +81,14 @@ fun TripScreen(screen: Screen.Trip, timetable: Timetable, liveFeed: LiveFeed, na
         ) {
             if (trip != null) {
                 ActionIcon(Icons.Filled.Map, stringResource(R.string.show_on_map)) {
-                    navigator.push(Screen.TripMap(trip.tripId, trip.serviceDate))
+                    navigator.push(Screen.TripMap(trip.key, trip.serviceDate))
                 }
-                ActionIcon(Icons.Filled.Route, stringResource(R.string.show_line)) { navigator.push(Screen.Line(trip.routeId)) }
+                ActionIcon(Icons.Filled.Route, stringResource(R.string.show_line)) { navigator.push(Screen.Line(trip.key.routeKey)) }
             }
         }
         LiveBanner(liveState, now)
         if (trip == null) {
-            HintText(stringResource(R.string.loading_data))
+            HintText(stringResource(if (lookup == null) R.string.loading_data else R.string.trip_not_in_timetable))
             return@Column
         }
         val stops = remember(trip, liveState, now) { LiveTrip.build(trip, liveState.usableSnapshot(now), now) }

@@ -60,6 +60,9 @@ live delays that keep updating, pulled forward from Phase 3.
   arrive-by finds journeys that start before midnight and the latest journeys on
   busy routes, and large boards keep upcoming departures and say when rows are
   left out. Open: the Android build and an install test of this version.
+- [x] Repairs 2026-12-23: depart-at searches in the evening find trips of the next
+  service day, and open or restored screens keep their trip, line and stop after
+  a timetable update. Open: the same Android build and install test.
 - [ ] Gate: departures match ZTM in spot checks; the planner is fast on a cheap phone.
 
 ## Phase 3: Live data and widget
