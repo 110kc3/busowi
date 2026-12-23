@@ -13,6 +13,10 @@ const val SUPPORTED_SCHEMA_VERSION = 1
 
 private const val DEPARTED_GRACE_SECONDS = 15 * 60
 
+const val BOARD_ROWS_PER_SIDE = 1000
+
+private enum class RowOrder(val sql: String) { EARLIEST_FIRST("asc"), LATEST_FIRST("desc") }
+
 class TimetableRepository(private val database: SqlDatabase) {
 
     fun packageInfo(): PackageInfo {
@@ -44,7 +48,31 @@ class TimetableRepository(private val database: SqlDatabase) {
         stopIds: Collection<Int>,
         start: Instant,
         end: Instant,
-        limit: Int = 400,
+        limit: Int,
+    ): List<ScheduledDeparture> = departuresInRange(stopIds, start, end, limit, RowOrder.EARLIEST_FIRST)
+
+    fun departureWindow(
+        stopIds: Collection<Int>,
+        start: Instant,
+        pivot: Instant,
+        end: Instant,
+        rowsPerSide: Int = BOARD_ROWS_PER_SIDE,
+    ): DepartureWindow {
+        val past = departuresInRange(stopIds, start, pivot.minusSeconds(1), rowsPerSide + 1, RowOrder.LATEST_FIRST)
+        val upcoming = departuresInRange(stopIds, pivot, end, rowsPerSide + 1, RowOrder.EARLIEST_FIRST)
+        return DepartureWindow(
+            departures = past.take(rowsPerSide).reversed() + upcoming.take(rowsPerSide),
+            earlierOmitted = past.size > rowsPerSide,
+            laterOmitted = upcoming.size > rowsPerSide,
+        )
+    }
+
+    private fun departuresInRange(
+        stopIds: Collection<Int>,
+        start: Instant,
+        end: Instant,
+        limit: Int,
+        order: RowOrder,
     ): List<ScheduledDeparture> {
         if (stopIds.isEmpty() || end < start) return emptyList()
         val firstDate = serviceDateAt(start).minusDays(1)
@@ -55,15 +83,22 @@ class TimetableRepository(private val database: SqlDatabase) {
                 val startSeconds = secondsSinceServiceDayStart(date, start)
                 val endSeconds = secondsSinceServiceDayStart(date, end)
                 if (endSeconds < 0 || startSeconds > 2 * SECONDS_PER_DAY) emptyList()
-                else departuresOn(date, stopIds, startSeconds, endSeconds, limit, routeId = null)
+                else departuresOn(date, stopIds, startSeconds, endSeconds, limit, routeId = null, order)
             }
-            .sortedBy { it.instant() }
+            .map { it to it.instant() }
+            .sortedWith(
+                when (order) {
+                    RowOrder.EARLIEST_FIRST -> compareBy { it.second }
+                    RowOrder.LATEST_FIRST -> compareByDescending { it.second }
+                },
+            )
             .take(limit)
+            .map { it.first }
             .toList()
     }
 
     fun routeDeparturesOn(routeId: Int, stopId: Int, date: LocalDate): List<ScheduledDeparture> =
-        departuresOn(date, listOf(stopId), 0, 2 * SECONDS_PER_DAY, 1000, routeId)
+        departuresOn(date, listOf(stopId), 0, 2 * SECONDS_PER_DAY, 1000, routeId, RowOrder.EARLIEST_FIRST)
 
     private fun departuresOn(
         date: LocalDate,
@@ -72,6 +107,7 @@ class TimetableRepository(private val database: SqlDatabase) {
         endSeconds: Int,
         limit: Int,
         routeId: Int?,
+        order: RowOrder,
     ): List<ScheduledDeparture> {
         val day = date.toGtfsInt()
         val placeholders = stopIds.joinToString(",") { "?" }
@@ -90,7 +126,7 @@ class TimetableRepository(private val database: SqlDatabase) {
               and ps.seq < p.stop_count - 1
               and t.start_time + ps.departure_offset between ? and ?
               $routeFilter
-            order by departure
+            order by departure ${order.sql}
             limit ?
         """.trimIndent()
         val args = listOf<Any>(day, day) + stopIds.toList() + listOf(startSeconds, endSeconds) +

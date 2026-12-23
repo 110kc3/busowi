@@ -1,14 +1,27 @@
 package pl.busowi.core
 
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Assume.assumeTrue
 import org.junit.Test
+import pl.busowi.core.data.DepartureWindow
 import pl.busowi.core.data.TimetableRepository
+import pl.busowi.core.data.instant
 import pl.busowi.core.realtime.LiveBoard
 import pl.busowi.core.realtime.TripUpdatesParser
+import pl.busowi.core.routing.ConnectionScanRouter
+import pl.busowi.core.routing.ConnectionTable
+import pl.busowi.core.routing.Footpaths
+import pl.busowi.core.routing.Journey
 import pl.busowi.core.routing.JourneyPlanner
+import pl.busowi.core.routing.RawLeg
 import pl.busowi.core.search.StopSearch
 import pl.busowi.core.time.instantOf
+import pl.busowi.core.time.secondsSinceServiceDayStart
 import java.io.File
+import java.time.DayOfWeek
+import java.time.Instant
+import java.time.LocalDate
 import kotlin.system.measureTimeMillis
 
 class RealPackageTest {
@@ -44,8 +57,8 @@ class RealPackageTest {
             val timetable = repository.routeDeparturesOn(line.id, variants.first().stops.first().id, info.firstDate)
             println("Line ${line.style.shortName} timetable departures ${timetable.size}")
             println("Search 'plac' -> ${search.search("plac").size}, nearby Rynek ${search.nearby(50.2590, 19.0220, 3).map { it.group.name + " " + it.metres }}")
-            val wide = repository.departuresBetween(rynek.stopIds, now.minusSeconds(3600), now.plusSeconds(6 * 3600))
-            println("Rynek wide window departures ${wide.size}")
+            val wide = repository.departureWindow(rynek.stopIds, now.minusSeconds(3600), now, now.plusSeconds(6 * 3600))
+            println("Rynek wide window departures ${wide.departures.size}, omitted ${wide.earlierOmitted} ${wide.laterOmitted}")
             val vehiclesFile = System.getenv("BUSOWI_VEHICLES")
             if (!vehiclesFile.isNullOrEmpty()) {
                 val vehicles = pl.busowi.core.realtime.VehiclePositionsParser.parse(File(vehiclesFile).readBytes())
@@ -72,4 +85,124 @@ class RealPackageTest {
             assumeTrue(journeys.isNotEmpty())
         }
     }
+
+    @Test
+    fun stopBoardRowsHaveUniqueKeysOnTheRealPackage() {
+        assumeTrue(packagePath.isNotEmpty())
+        JdbcSqlDatabase.open(packagePath).use { database ->
+            val repository = TimetableRepository(database)
+            val dayStart = instantOf(busyDay(repository), 0)
+            var stopKeyDuplicates = 0
+            var omitted = 0
+            StopSearch(repository.stops()).groups.forEach { group ->
+                val window = repository.departureWindow(
+                    group.stopIds, dayStart, dayStart.plusSeconds(12 * 3600), dayStart.plusSeconds(24 * 3600), rowsPerSide = 2000,
+                )
+                val rows = window.departures
+                assertEquals(group.name, rows.size, rows.map { it.listKey }.toSet().size)
+                stopKeyDuplicates += rows.size - rows.map { "${it.tripId}-${it.serviceDate}-${it.stopId}" }.toSet().size
+                if (window.earlierOmitted || window.laterOmitted) omitted++
+            }
+            println("Rows that shared a trip, date and stop: $stopKeyDuplicates; groups with omitted rows: $omitted")
+        }
+    }
+
+    @Test
+    fun largeBoardKeepsUpcomingDeparturesOnTheRealPackage() {
+        assumeTrue(packagePath.isNotEmpty())
+        JdbcSqlDatabase.open(packagePath).use { database ->
+            val repository = TimetableRepository(database)
+            val group = StopSearch(repository.stops()).search("katowice sokolska").first()
+            val pivot = instantOf(busyDay(repository), 17 * 3600)
+            listOf(0 to 1, 3 to 1, 0 to 2, 0 to 3, 24 to 8).forEach { (earlierHours, windows) ->
+                val end = pivot.plusSeconds(windows * 3 * 3600L)
+                lateinit var window: DepartureWindow
+                val millis = measureTimeMillis {
+                    window = repository.departureWindow(group.stopIds, pivot.minusSeconds(earlierHours * 3600L), pivot, end)
+                }
+                println(
+                    "Sokolska -$earlierHours h +${windows * 3} h: ${window.departures.size} rows, last ${window.departures.last().instant()}, " +
+                        "omitted ${window.earlierOmitted} ${window.laterOmitted}, $millis ms",
+                )
+                assertTrue(window.laterOmitted || window.departures.last().instant() > end.minusSeconds(1800))
+            }
+        }
+    }
+
+    @Test
+    fun arriveByMatchesAFullScanOnTheRealPackage() {
+        assumeTrue(packagePath.isNotEmpty())
+        JdbcSqlDatabase.open(packagePath).use { database ->
+            val repository = TimetableRepository(database)
+            val stops = repository.stops()
+            val search = StopSearch(stops)
+            val planner = JourneyPlanner(repository, stops)
+            val footpaths = Footpaths.build(stops)
+            val day = busyDay(repository)
+            val pairs = listOf(
+                "katowice plac wolnosci" to "katowice rynek",
+                "katowice sokolska" to "katowice dworzec",
+                "katowice dworzec" to "katowice rynek",
+                "gliwice centrum przesiadkowe" to "sosnowiec dworzec pkp",
+                "gliwice centrum przesiadkowe" to "zabrze goethego",
+                "tychy dworzec pkp" to "bytom dworzec",
+            )
+            listOf(17 * 3600, 30 * 60, 9 * 3600).forEach { deadline ->
+                val evening = if (deadline < 8 * 3600) 6 * 3600 else 0
+                val loadMillis = measureTimeMillis { planner.connectionsFor(day, evening) }
+                val table = planner.connectionsFor(day, evening)
+                println("Deadline $deadline: ${table.size} connections, load $loadMillis ms")
+                pairs.forEach { (from, to) ->
+                    val origins = search.search(from).first().stopIds
+                    val targets = search.search(to).first().stopIds
+                    lateinit var found: List<Journey>
+                    val times = List(3) { measureTimeMillis { found = planner.planArrivingBy(origins, targets, instantOf(day, deadline)) } }
+                    val planMillis = List(3) { measureTimeMillis { planner.plan(origins, targets, instantOf(day, deadline)) } }
+                    val router = ConnectionScanRouter(table, footpaths, stops.maxOf { it.id } + 1)
+                    val latest = router.latestDeparture(origins, targets, deadline)
+                    val actual = found.map { FoundJourney(secondsOf(day, it.departure), secondsOf(day, it.arrival), it.rides.size) }
+                    println("  $from -> $to: ${actual.map { clock(it.departure) + "->" + clock(it.arrival) + "/" + it.rides }} arrive-by $times ms, plan $planMillis ms")
+                    if (latest == null) assertTrue(actual.isEmpty())
+                    else assertEquals("$from -> $to", fullScan(table, router, footpaths, origins, targets, latest, deadline), actual)
+                }
+            }
+        }
+    }
+
+    private fun fullScan(
+        table: ConnectionTable,
+        router: ConnectionScanRouter,
+        footpaths: Footpaths,
+        origins: Set<Int>,
+        targets: Set<Int>,
+        latest: Int,
+        deadline: Int,
+    ): List<FoundJourney> {
+        val walkToStop = HashMap<Int, MutableSet<Int>>()
+        origins.forEach { origin ->
+            walkToStop.getOrPut(origin) { HashSet() }.add(0)
+            footpaths.forEachFrom(origin) { neighbour, walk -> walkToStop.getOrPut(neighbour) { HashSet() }.add(walk) }
+        }
+        val departures = (0 until table.size).flatMap { connection ->
+            walkToStop[table.departureStop[connection]].orEmpty().map { table.departureTime[connection] - it }
+        }.filter { it in latest - 3600..deadline }.distinct()
+        val walk = router.shortestWalk(origins, targets)?.let { FoundJourney(deadline - it.seconds, deadline, 0) }
+        val all = departures.flatMap { departure ->
+            router.rideJourneys(origins, targets, departure, deadline).map { raw ->
+                val firstRide = raw.legs.indexOfFirst { it is RawLeg.Ride }
+                val walked = raw.legs.take(firstRide).sumOf { (it as RawLeg.Walk).seconds }
+                FoundJourney(table.departureTime[raw.firstRide!!.enterConnection] - walked, raw.arrivalSeconds, raw.rides)
+            }
+        }.filter { walk == null || it.arrival - it.departure < walk.arrival - walk.departure }.plus(listOfNotNull(walk)).distinct()
+        return all.filter { journey ->
+            all.none { it != journey && it.departure >= journey.departure && it.arrival <= journey.arrival && it.rides <= journey.rides }
+        }.sortedWith(compareBy({ it.departure }, { it.arrival })).takeLast(4)
+    }
+
+    private fun busyDay(repository: TimetableRepository): LocalDate =
+        generateSequence(repository.packageInfo().firstDate) { it.plusDays(1) }.drop(1).first { it.dayOfWeek == DayOfWeek.MONDAY }
+
+    private fun secondsOf(day: LocalDate, instant: Instant) = secondsSinceServiceDayStart(day, instant)
+
+    private fun clock(seconds: Int) = "%d:%02d:%02d".format(seconds.floorDiv(3600), seconds.mod(3600) / 60, seconds.mod(60))
 }

@@ -56,6 +56,10 @@ live delays that keep updating, pulled forward from Phase 3.
   offline PMTiles download, home-screen widget, arrive-by planning, fewer
   pointless changes, recent stops and lines per stop. Screenshots of every
   screen are rendered in CI from the real package.
+- [x] Bug check 2026-12-23: loop trips no longer give duplicate row keys on the board,
+  arrive-by finds journeys that start before midnight and the latest journeys on
+  busy routes, and large boards keep upcoming departures and say when rows are
+  left out. Open: the Android build and an install test of this version.
 - [ ] Gate: departures match ZTM in spot checks; the planner is fast on a cheap phone.
 
 ## Phase 3: Live data and widget

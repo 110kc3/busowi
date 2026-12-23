@@ -39,7 +39,11 @@ JVM 17 bytecode without a Gradle toolchain. The optional variables run
   stops opened. Every stop row shows the lines that serve it (`StopLines`).
 - **Stop board**: live departures with big countdowns. "Earlier" adds an hour of
   past departures (greyed once gone), "Later" adds 3 hours, and the clock chip
-  jumps to any date and time. Line chips filter the board. Toolbar: show the stop
+  jumps to any date and time. The board keeps at most 1000 rows before and 1000
+  rows after the chosen time (`departureWindow`). When rows are left out, a
+  message replaces the "Earlier" or "Later" button. Rows are identified by trip,
+  service date and stop sequence, because a loop trip can call twice at one
+  platform. Line chips filter the board. Toolbar: show the stop
   on the in-app map, pin it to the widget, open it in another maps app (`geo:`
   intent), favourite.
 - **Trip**: every stop of one trip with scheduled and expected times. Passed
@@ -127,14 +131,27 @@ is skipped unless `BUSOWI_PACKAGE` is set and an Android SDK is available.
   arrive at most 30 minutes later. Journeys that another option beats on
   departure, arrival and changes are dropped (`paretoFilter`).
 - Arrive-by: a reverse scan finds the latest departure that still reaches the
-  target by the deadline, then a forward search from an hour earlier keeps the
-  journeys arriving in time.
+  target by the deadline. Forward searches then list every useful departure in
+  the last 10 minutes before it, and widen to 20, 40 and 60 minutes until there
+  are four options. The four latest are shown. A walk-only journey is timed to
+  end at the deadline.
+- For deadlines before 08:00 the table also holds the previous day's connections
+  from 18:00, so a journey can start before midnight. A journey that starts
+  before 18:00 on the previous day is not offered. The previous day is aligned by
+  its real start, so daylight saving changes do not shift night trips.
 - Walking transfers go to stops within 400 m, at 1.2 m/s with a 1.25 detour
   factor. Changing vehicles needs 60 s.
 - Four options per search; "earlier" searches from 90 minutes before the first
   result, "later" from just after the last one.
 - Measured on the Pi 5 with the 2026-12-11 package: 569k connections load in
   about 1.0 s, and a Gliwice → Sosnowiec query takes about 70 ms.
+- Measured on the Pi 5 with the 2026-12-22 package (six stop pairs, deadlines
+  00:30, 09:00 and 17:00): arrive-by takes 5 to 155 ms and depart-at 1 to 60 ms.
+  The table with the previous evening has 643k connections instead of 554k and
+  loads in about 1.7 s. A phone has not been measured.
+- `ArriveByTest` compares arrive-by with an exhaustive search on 400 random
+  networks. `RealPackageTest` compares it with a scan of every departure in the
+  real package.
 
 ## Not yet built
 

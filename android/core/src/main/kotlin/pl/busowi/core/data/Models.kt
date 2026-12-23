@@ -30,6 +30,14 @@ data class ScheduledDeparture(
     val serviceDate: LocalDate,
     val departureSeconds: Int,
     val realtimeTripId: String?,
+) {
+    val listKey: String get() = "$tripId-$serviceDate-$sequence"
+}
+
+data class DepartureWindow(
+    val departures: List<ScheduledDeparture>,
+    val earlierOmitted: Boolean,
+    val laterOmitted: Boolean,
 )
 
 data class PackageInfo(

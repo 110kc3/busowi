@@ -3,14 +3,17 @@ package pl.busowi.core.routing
 import pl.busowi.core.data.SqlRow
 import pl.busowi.core.data.TimetableRepository
 import pl.busowi.core.time.SECONDS_PER_DAY
+import pl.busowi.core.time.secondsSinceServiceDayStart
+import pl.busowi.core.time.serviceDayStart
 import java.time.LocalDate
 
 private const val NO_PICKUP = 1
 private const val NO_DROP_OFF = 1
-private const val OVERNIGHT_TRIP_MIN_START = 20 * 3600
+private const val LONGEST_OVERNIGHT_TRIP_SECONDS = 4 * 3600
 
 class ConnectionTable(
     val serviceDate: LocalDate,
+    val previousEveningSeconds: Int,
     val departureStop: IntArray,
     val arrivalStop: IntArray,
     val departureTime: IntArray,
@@ -37,16 +40,18 @@ class ConnectionTable(
     }
 
     companion object {
-        fun load(repository: TimetableRepository, serviceDate: LocalDate): ConnectionTable {
-            val builder = Builder()
+        fun load(repository: TimetableRepository, serviceDate: LocalDate, previousEveningSeconds: Int = 0): ConnectionTable {
+            val builder = Builder(earliestDeparture = -previousEveningSeconds)
             val previousDay = serviceDate.minusDays(1)
-            builder.collect(repository, previousDay, OVERNIGHT_TRIP_MIN_START, shiftSeconds = -SECONDS_PER_DAY)
+            val firstTripStart = SECONDS_PER_DAY - previousEveningSeconds - LONGEST_OVERNIGHT_TRIP_SECONDS
+            val previousDayShift = secondsSinceServiceDayStart(serviceDate, serviceDayStart(previousDay))
+            builder.collect(repository, previousDay, firstTripStart, previousDayShift)
             builder.collect(repository, serviceDate, 0, shiftSeconds = 0)
-            return builder.build(serviceDate)
+            return builder.build(serviceDate, previousEveningSeconds)
         }
     }
 
-    private class Builder {
+    private class Builder(private val earliestDeparture: Int) {
         val departureStop = IntList()
         val arrivalStop = IntList()
         val departureTime = IntList()
@@ -78,7 +83,7 @@ class ConnectionTable(
         }
 
         private fun add(from: StopTimeRow, to: StopTimeRow, denseTrip: Int) {
-            if (from.departure < 0) return
+            if (from.departure < earliestDeparture) return
             departureStop.add(from.stop)
             arrivalStop.add(to.stop)
             departureTime.add(from.departure)
@@ -90,13 +95,14 @@ class ConnectionTable(
             canAlight.add(to.dropOffType != NO_DROP_OFF)
         }
 
-        fun build(serviceDate: LocalDate): ConnectionTable {
+        fun build(serviceDate: LocalDate, previousEveningSeconds: Int): ConnectionTable {
             val count = departureTime.size
             val keys = LongArray(count) { (departureTime[it].toLong() shl 32) or it.toLong() }
             keys.sort()
             val order = IntArray(count) { (keys[it] and 0xFFFFFFFFL).toInt() }
             return ConnectionTable(
                 serviceDate = serviceDate,
+                previousEveningSeconds = previousEveningSeconds,
                 departureStop = departureStop.permuted(order),
                 arrivalStop = arrivalStop.permuted(order),
                 departureTime = departureTime.permuted(order),

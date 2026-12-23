@@ -25,15 +25,15 @@ class BrowsingTest {
 
     @Test
     fun departuresBetweenCoversPastAndFutureWindows() {
-        val past = repository.departuresBetween(setOf(ALPHA), at(7, 0), at(8, 30))
+        val past = repository.departuresBetween(setOf(ALPHA), at(7, 0), at(8, 30), limit = 100)
         assertEquals(listOf(at(8, 0)), past.map { it.instant() })
-        val later = repository.departuresBetween(setOf(ALPHA), at(8, 30), at(23, 59))
+        val later = repository.departuresBetween(setOf(ALPHA), at(8, 30), at(23, 59), limit = 100)
         assertEquals(listOf(at(9, 0)), later.map { it.instant() })
     }
 
     @Test
     fun keepPastShowsDepartedServicesOnTheBoard() {
-        val departures = repository.departuresBetween(setOf(ALPHA), at(7, 0), at(10, 0))
+        val departures = repository.departuresBetween(setOf(ALPHA), at(7, 0), at(10, 0), limit = 100)
         assertEquals(1, LiveBoard.build(departures, null, at(8, 30)).size)
         assertEquals(2, LiveBoard.build(departures, null, at(8, 30), keepPast = true).size)
     }

@@ -57,7 +57,29 @@ class ConnectionScanRouter(private val table: ConnectionTable, private val footp
     fun earliestArrival(origins: Set<Int>, targets: Set<Int>, departureSeconds: Int): RawJourney? =
         journeys(origins, targets, departureSeconds).minByOrNull { it.arrivalSeconds }
 
-    fun journeys(origins: Set<Int>, targets: Set<Int>, departureSeconds: Int): List<RawJourney> {
+    fun shortestWalk(origins: Set<Int>, targets: Set<Int>): RawLeg.Walk? {
+        var shortest: RawLeg.Walk? = null
+        origins.forEach { origin ->
+            footpaths.forEachFrom(origin) { neighbour, walk ->
+                if (neighbour in targets && walk < (shortest?.seconds ?: UNREACHED)) {
+                    shortest = RawLeg.Walk(origin, neighbour, walk)
+                }
+            }
+        }
+        return shortest
+    }
+
+    fun rideJourneys(origins: Set<Int>, targets: Set<Int>, departureSeconds: Int, latestArrival: Int): List<RawJourney> =
+        journeys(origins, targets, departureSeconds, latestArrival, includeWalkOnly = false)
+            .filter { it.arrivalSeconds <= latestArrival }
+
+    fun journeys(
+        origins: Set<Int>,
+        targets: Set<Int>,
+        departureSeconds: Int,
+        latestArrival: Int = UNREACHED,
+        includeWalkOnly: Boolean = true,
+    ): List<RawJourney> {
         if (origins.any { it in targets }) return emptyList()
         resetForward()
         val best = Best(layers)
@@ -67,13 +89,14 @@ class ConnectionScanRouter(private val table: ConnectionTable, private val footp
                 if (neighbour !in origins) relaxWalk(0, origin, neighbour, departureSeconds + walk, walk)
             }
         }
-        targets.forEach { target ->
+        if (includeWalkOnly) targets.forEach { target ->
             val index = at(0, target)
             if (earliest[index] != UNREACHED) {
                 best.offer(0, earliest[index], target, NONE, NONE, walkFrom[index], walkSeconds[index])
             }
         }
         for (connection in table.firstDepartingAtOrAfter(departureSeconds) until table.size) {
+            if (table.departureTime[connection] > latestArrival) break
             val fastest = best.fastest()
             if (fastest != UNREACHED && table.departureTime[connection] > fastest + FEWER_RIDES_WINDOW_SECONDS) break
             val trip = table.trip[connection]

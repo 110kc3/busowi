@@ -59,6 +59,8 @@
     <string name="metres">%1$d m</string>
     <string name="earlier">Earlier</string>
     <string name="later">Later</string>
+    <string name="earlier_omitted">The list is full. To see earlier departures, choose an earlier time with the clock button.</string>
+    <string name="later_omitted">The list is full. To see later departures, choose a later time with the clock button.</string>
     <string name="now">Now</string>
     <string name="swap">Swap direction</string>
     <string name="open_in_maps">Open in maps</string>

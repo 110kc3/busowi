@@ -73,8 +73,8 @@ import pl.busowi.app.data.Favourites
 import pl.busowi.app.data.LiveFeed
 import pl.busowi.app.data.Timetable
 import pl.busowi.app.widget.refreshDepartureWidgets
+import pl.busowi.core.data.DepartureWindow
 import pl.busowi.core.data.RouteStyle
-import pl.busowi.core.data.ScheduledDeparture
 import pl.busowi.core.data.StopGroup
 import pl.busowi.core.realtime.LiveBoard
 import pl.busowi.core.realtime.LiveDeparture
@@ -259,15 +259,15 @@ fun StopBoard(
     var routeFilter by rememberSaveable { mutableStateOf<String?>(null) }
     val anchor = anchorSeconds?.let(Instant::ofEpochSecond)
     val minute = if (anchor == null) now.epochSecond / 60 else 0L
-    val scheduled by produceState<List<ScheduledDeparture>?>(null, group, timetable, anchorSeconds, earlierMinutes, extraWindows, minute) {
+    val scheduled by produceState<DepartureWindow?>(null, group, timetable, anchorSeconds, earlierMinutes, extraWindows, minute) {
         val base = anchor ?: Instant.now()
         val start = base.minus(if (anchor == null) BOARD_GRACE else Duration.ZERO).minusSeconds(earlierMinutes * 60L)
         val end = base.plus(BOARD_WINDOW.multipliedBy(extraWindows + 1L))
-        value = withContext(Dispatchers.IO) { timetable.repository.departuresBetween(group.stopIds, start, end) }
+        value = withContext(Dispatchers.IO) { timetable.repository.departureWindow(group.stopIds, start, base, end) }
     }
     val keepPast = earlierMinutes > 0 || anchor != null
     val board = remember(scheduled, liveState, now, keepPast) {
-        scheduled?.let { LiveBoard.build(it, liveState.usableSnapshot(now), now, keepPast) }
+        scheduled?.let { LiveBoard.build(it.departures, liveState.usableSnapshot(now), now, keepPast) }
     }
     val routes = remember(board) {
         board.orEmpty().map { it.departure.route }.distinctBy { it.shortName }.sortedWith(naturalRouteOrder)
@@ -334,7 +334,8 @@ fun StopBoard(
         }
         LazyColumn(Modifier.fillMaxSize()) {
             item {
-                TextButton(
+                if (scheduled?.earlierOmitted == true) HintText(stringResource(R.string.earlier_omitted))
+                else TextButton(
                     onClick = { earlierMinutes += EARLIER_STEP_MINUTES },
                     modifier = Modifier.fillMaxWidth(),
                 ) {
@@ -345,7 +346,7 @@ fun StopBoard(
             when {
                 visible == null -> item { HintText(stringResource(R.string.loading_data)) }
                 visible.isEmpty() -> item { HintText(stringResource(R.string.no_departures_range)) }
-                else -> items(visible, key = { "${it.departure.tripId}-${it.departure.serviceDate}-${it.departure.stopId}" }) { departure ->
+                else -> items(visible, key = { it.departure.listKey }) { departure ->
                     DepartureRow(
                         departure = departure,
                         platform = codes[departure.departure.stopId].orEmpty(),
@@ -359,7 +360,8 @@ fun StopBoard(
                 }
             }
             item {
-                TextButton(
+                if (scheduled?.laterOmitted == true) HintText(stringResource(R.string.later_omitted))
+                else TextButton(
                     onClick = { extraWindows += 1 },
                     modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp),
                 ) {

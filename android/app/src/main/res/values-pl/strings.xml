@@ -60,6 +60,8 @@
     <string name="metres">%1$d m</string>
     <string name="earlier">Wcześniej</string>
     <string name="later">Później</string>
+    <string name="earlier_omitted">Lista jest pełna. Aby zobaczyć wcześniejsze odjazdy, wybierz wcześniejszą godzinę przyciskiem zegara.</string>
+    <string name="later_omitted">Lista jest pełna. Aby zobaczyć późniejsze odjazdy, wybierz późniejszą godzinę przyciskiem zegara.</string>
     <string name="now">Teraz</string>
     <string name="swap">Zamień kierunek</string>
     <string name="open_in_maps">Otwórz w mapach</string>
