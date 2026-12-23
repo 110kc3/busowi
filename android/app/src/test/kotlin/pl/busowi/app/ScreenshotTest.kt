@@ -39,7 +39,6 @@ import pl.busowi.app.ui.Navigator
 import pl.busowi.app.ui.NearbyScreen
 import pl.busowi.app.ui.PlannerScreen
 import pl.busowi.app.ui.PlannerState
-import pl.busowi.app.ui.Screen
 import pl.busowi.app.ui.StopBoard
 import pl.busowi.app.ui.StopFinder
 import pl.busowi.app.ui.TripScreen

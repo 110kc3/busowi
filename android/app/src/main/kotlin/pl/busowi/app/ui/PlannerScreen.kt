@@ -82,7 +82,7 @@ class PlannerState {
 }
 
 private const val SEARCH_ALTERNATIVES = 4
-private val EARLIER_LOOKBACK: Duration = Duration.ofMinutes(90)
+private const val EARLIER_ALTERNATIVES = 3
 
 @Composable
 fun PlannerScreen(timetable: Timetable, liveFeed: LiveFeed, state: PlannerState, navigator: Navigator, modifier: Modifier) {
@@ -167,8 +167,8 @@ fun PlannerScreen(timetable: Timetable, liveFeed: LiveFeed, state: PlannerState,
                     enabled = !state.planning,
                     onClick = {
                         val first = results.first().departure
-                        search({ existing, found -> mergeJourneys(found.filter { it.departure < first }.takeLast(3), existing) }) {
-                            departingFrom(first.minus(EARLIER_LOOKBACK))
+                        search({ existing, found -> mergeJourneys(found, existing) }) {
+                            timetable.planner.planEarlier(origin!!.stopIds, target!!.stopIds, first, EARLIER_ALTERNATIVES)
                         }
                     },
                     modifier = Modifier.fillMaxWidth(),

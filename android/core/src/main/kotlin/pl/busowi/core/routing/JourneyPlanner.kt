@@ -89,6 +89,30 @@ class JourneyPlanner(private val repository: TimetableRepository, stops: List<St
         return found.takeLast(alternatives).map { toJourney(it.raw, table, it.departure) }
     }
 
+    fun planEarlier(origins: Set<Int>, targets: Set<Int>, before: Instant, alternatives: Int = 3): List<Journey> {
+        if (origins.any { it in targets }) return emptyList()
+        val date = serviceDateAt(before)
+        val beforeSeconds = secondsSinceServiceDayStart(date, before)
+        val table = connectionsFor(
+            date,
+            previousEveningSeconds = if (beforeSeconds < EARLIER_LOOKBACK_STEPS_SECONDS.last()) PREVIOUS_EVENING_SECONDS else 0,
+            nextMorningSeconds = if (beforeSeconds >= EVENING_START_SECONDS) NEXT_MORNING_SECONDS else 0,
+        )
+        val router = ConnectionScanRouter(table, footpaths, stopCount)
+        val walkSeconds = router.shortestWalk(origins, targets)?.seconds ?: Int.MAX_VALUE
+        var found = emptyList<TimedJourney>()
+        var windowEnd = beforeSeconds - 1
+        for (lookback in EARLIER_LOOKBACK_STEPS_SECONDS) {
+            val windowStart = beforeSeconds - lookback
+            val rides = rideJourneysDepartingBetween(table, router, origins, targets, windowStart..windowEnd, NO_DEADLINE)
+                .filter { it.duration < walkSeconds }
+            found = undominated(found + rides)
+            if (found.count { it.departure < beforeSeconds } >= alternatives) break
+            windowEnd = windowStart - 1
+        }
+        return found.filter { it.departure < beforeSeconds }.takeLast(alternatives).map { toJourney(it.raw, table, it.departure) }
+    }
+
     private fun rideJourneysDepartingBetween(
         table: ConnectionTable,
         router: ConnectionScanRouter,
@@ -182,6 +206,8 @@ class JourneyPlanner(private val repository: TimetableRepository, stops: List<St
 fun Journey.duration(): Duration = Duration.between(departure, arrival)
 
 private val ARRIVE_BY_LOOKBACK_STEPS_SECONDS = listOf(10 * 60, 20 * 60, 40 * 60, 60 * 60)
+private val EARLIER_LOOKBACK_STEPS_SECONDS = listOf(30 * 60, 60 * 60, 90 * 60)
+private const val NO_DEADLINE = Int.MAX_VALUE
 private const val EARLY_DEADLINE_SECONDS = 8 * 3600
 private const val PREVIOUS_EVENING_SECONDS = 6 * 3600
 private const val EVENING_START_SECONDS = 18 * 3600

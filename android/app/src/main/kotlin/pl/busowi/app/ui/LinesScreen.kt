@@ -56,6 +56,7 @@ import pl.busowi.app.data.Timetable
 import pl.busowi.core.data.Route
 import pl.busowi.core.data.RouteVariant
 import pl.busowi.core.data.ScheduledDeparture
+import pl.busowi.core.data.byServiceHour
 import pl.busowi.core.data.indexToShow
 import pl.busowi.core.data.instant
 import pl.busowi.core.navigation.Screen
@@ -233,19 +234,27 @@ fun LineTimetableScreen(screen: Screen.LineTimetable, timetable: Timetable, navi
             list == null -> HintText(stringResource(R.string.loading_data))
             list.isEmpty() -> HintText(stringResource(R.string.no_departures_day))
             else -> {
-                val byHour = remember(list) { list.groupBy { it.instant().atZone(TRANSIT_ZONE).hour }.toList() }
+                val byHour = remember(list) { list.byServiceHour() }
+                val firstNextDayRow = byHour.firstOrNull { it.isNextDay }
                 val nextTrip = list.firstOrNull { it.instant() >= now }
                 LazyColumn(Modifier.fillMaxSize()) {
-                    items(byHour, key = { (hour, entries) -> "$hour-${entries.first().tripId}" }) { (hour, entries) ->
+                    items(byHour, key = { it.serviceHour }) { row ->
+                        if (row == firstNextDayRow) {
+                            Text(
+                                longDate(date.plusDays(1)),
+                                style = MaterialTheme.typography.titleSmall,
+                                modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 4.dp),
+                            )
+                        }
                         Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp)) {
                             Text(
-                                "%02d".format(hour),
+                                "%02d".format(row.departures.first().instant().atZone(TRANSIT_ZONE).hour),
                                 fontWeight = FontWeight.Bold,
                                 style = MaterialTheme.typography.titleMedium,
                                 modifier = Modifier.width(40.dp),
                             )
                             FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                entries.forEach { departure ->
+                                row.departures.forEach { departure ->
                                     val minute = departure.instant().atZone(TRANSIT_ZONE).minute
                                     val isNext = departure == nextTrip
                                     Text(

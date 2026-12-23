@@ -4,12 +4,13 @@ import unittest
 import zipfile
 from datetime import date, datetime, timezone
 from pathlib import Path
+from unittest.mock import patch
 
 from busowi_data.__main__ import BuildContext, check_coverage, safe_name
 from busowi_data.gtfs_io import read_header, read_rows, service_dates
 from busowi_data.merge import SourceFeed, merge_feeds, version_from_filename
 from busowi_data.package import PackageSummary, build_package
-from busowi_data.sources import age_in_days, official_zip_urls
+from busowi_data.sources import age_in_days, newest_file_per_version, official_zip_urls, with_retries
 from busowi_data.validate import summarize_report
 
 from tests.fixtures import official_feed, write_feed, calendar
@@ -82,6 +83,7 @@ class MergeTest(TemporaryDirectoryTestCase):
         _, archive = self.merged()
         with archive:
             self.assertNotIn("shape_dist_traveled", read_header(archive, "stop_times.txt"))
+            self.assertNotIn("stop_url", read_header(archive, "stops.txt"))
             route = next(read_rows(archive, "routes.txt"))
         self.assertEqual(route["route_url"], "https://example.org/r1")
 
@@ -200,6 +202,28 @@ class SmallHelpersTest(unittest.TestCase):
         self.assertEqual(official_zip_urls(package), ["https://x/schedule_1_0001.zip"])
         with self.assertRaises(ValueError):
             official_zip_urls({"success": True, "result": {"resources": []}})
+
+    def test_newest_file_of_each_version_is_used(self):
+        urls = [
+            "https://x/r1/schedule_ztm_2026.12.23_12373_0538.zip",
+            "https://x/r2/schedule_ztm_2026.12.23_12361_0005.zip",
+            "https://x/r3/schedule_ztm_2026.12.23_12373_0014.zip",
+            "https://x/r4/schedule_ZTM_2026.12.22_12361_2350.zip",
+        ]
+        self.assertEqual(sorted(newest_file_per_version(urls)), [urls[0], urls[1]])
+
+    def test_short_outages_are_retried_for_several_minutes(self):
+        outcomes = [TimeoutError()] * 4 + ["feed"]
+
+        def fetch():
+            outcome = outcomes.pop(0)
+            if isinstance(outcome, Exception):
+                raise outcome
+            return outcome
+
+        with patch("busowi_data.sources.time.sleep") as sleep:
+            self.assertEqual(with_retries(fetch), "feed")
+        self.assertEqual([call.args[0] for call in sleep.call_args_list], [15, 30, 60, 120])
 
     def test_age_in_days(self):
         now = datetime(2026, 12, 11, 12, tzinfo=timezone.utc)

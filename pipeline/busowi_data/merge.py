@@ -19,7 +19,7 @@ ATTRIBUTION_COLUMNS = [
     "attribution_url",
 ]
 
-DROPPED_COLUMNS = {"stop_times.txt": {"shape_dist_traveled"}}
+DROPPED_COLUMNS = {"stop_times.txt": {"shape_dist_traveled"}, "stops.txt": {"stop_url"}}
 
 OFFICIAL_DATASET_URL = (
     "https://otwartedane.metropoliagzm.pl/dataset/"

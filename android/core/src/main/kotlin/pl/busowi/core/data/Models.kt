@@ -38,6 +38,15 @@ data class ScheduledDeparture(
     val listKey: String get() = "$tripId-$serviceDate-$sequence"
 }
 
+data class TimetableHour(val serviceHour: Int, val departures: List<ScheduledDeparture>) {
+    val isNextDay: Boolean get() = serviceHour >= 24
+}
+
+fun List<ScheduledDeparture>.byServiceHour(): List<TimetableHour> =
+    groupBy { it.departureSeconds / 3600 }
+        .map { (serviceHour, departures) -> TimetableHour(serviceHour, departures) }
+        .sortedBy { it.serviceHour }
+
 data class DepartureWindow(
     val departures: List<ScheduledDeparture>,
     val earlierOmitted: Boolean,

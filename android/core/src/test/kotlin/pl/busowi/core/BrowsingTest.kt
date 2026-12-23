@@ -10,6 +10,7 @@ import pl.busowi.core.Fixtures.BETA
 import pl.busowi.core.Fixtures.MONDAY
 import pl.busowi.core.Fixtures.at
 import pl.busowi.core.data.TimetableRepository
+import pl.busowi.core.data.byServiceHour
 import pl.busowi.core.data.instant
 import pl.busowi.core.realtime.LiveBoard
 import pl.busowi.core.realtime.LiveStatus
@@ -61,6 +62,48 @@ class BrowsingTest {
         assertEquals(LiveStatus.Live(120), stops[1].status)
         assertEquals(at(8, 7), stops[1].expectedDeparture)
         assertEquals(1, LiveTrip.nextStopIndex(stops))
+    }
+
+    private fun liveTripWith(now: java.time.Instant, vararg updates: StopTimeUpdate) = LiveTrip.build(
+        repository.tripDetails(0, MONDAY)!!,
+        RealtimeSnapshot(now, mapOf("1_100" to TripUpdate("1_100", false, null, updates.toList()))),
+        now,
+    )
+
+    private val skippedSecondStop = StopTimeUpdate(1, null, null, skipped = true, noData = false)
+
+    @Test
+    fun skippedStopOfALateTripDoesNotMarkEarlierStopsAsPassed() {
+        val stops = liveTripWith(at(8, 6), StopTimeUpdate(0, 1200, 1200, false, false), skippedSecondStop)
+        assertEquals(listOf(false, false, false), stops.map { it.passed })
+        assertEquals(at(8, 20), stops[0].expectedDeparture)
+        assertEquals(LiveStatus.Skipped, stops[1].status)
+    }
+
+    @Test
+    fun skippedStopIsPassedWithTheTripAndIsNeverTheNextStop() {
+        val updates = arrayOf(StopTimeUpdate(0, 1200, 1200, false, false), skippedSecondStop)
+        val beforeSkippedStop = liveTripWith(at(8, 22), *updates)
+        assertEquals(listOf(true, false, false), beforeSkippedStop.map { it.passed })
+        assertEquals(2, LiveTrip.nextStopIndex(beforeSkippedStop))
+        assertEquals(listOf(true, true, false), liveTripWith(at(8, 26), *updates).map { it.passed })
+    }
+
+    @Test
+    fun announcedSkipAloneDoesNotMeanThatTheTripHasLeft() {
+        val stops = liveTripWith(at(7, 50), skippedSecondStop)
+        assertEquals(listOf(LiveStatus.Scheduled, LiveStatus.Skipped, LiveStatus.Scheduled), stops.map { it.status })
+        assertEquals(listOf(false, false, false), stops.map { it.passed })
+    }
+
+    @Test
+    fun lineTimetableKeepsTheNextNightAfterTheEvening() {
+        val departures = repository.routeDeparturesOn(0, BETA, MONDAY)
+        val earlyMorning = departures.first().copy(departureSeconds = 3600 + 600)
+        val hours = (listOf(earlyMorning) + departures).byServiceHour()
+        assertEquals(listOf(1, 8, 9, 25), hours.map { it.serviceHour })
+        assertEquals(listOf(false, false, false, true), hours.map { it.isNextDay })
+        assertEquals(listOf(at(1, 35, MONDAY.plusDays(1))), hours.last().departures.map { it.instant() })
     }
 
     @Test

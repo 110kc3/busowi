@@ -13,6 +13,8 @@ import java.security.DigestInputStream
 import java.security.MessageDigest
 import java.util.zip.GZIPInputStream
 
+private const val CHECKSUM_CHARACTERS_IN_NAME = 16
+
 const val DATA_RELEASE_URL = "https://github.com/110kc3/busowi/releases/download/data-latest"
 
 @Serializable
@@ -29,7 +31,9 @@ data class PackageManifest(
     @SerialName("first_date") val firstDate: String,
     @SerialName("last_date") val lastDate: String,
     val `package`: PackageFile,
-)
+) {
+    val installedFileName: String get() = "$feedVersion-${`package`.sha256.take(CHECKSUM_CHARACTERS_IN_NAME)}.sqlite"
+}
 
 sealed interface InstallResult {
     data class Installed(val feedVersion: String) : InstallResult
@@ -65,7 +69,7 @@ class PackageInstaller(
         directory.mkdirs()
         val manifest = parseManifest(open("$releaseUrl/manifest.json").use { it.readBytes().decodeToString() })
         if (manifest.schemaVersion > SUPPORTED_SCHEMA_VERSION) return InstallResult.AppUpdateRequired(manifest.schemaVersion)
-        val target = File(directory, "${manifest.feedVersion}.sqlite")
+        val target = File(directory, manifest.installedFileName)
         if (currentPackage()?.name == target.name) return InstallResult.AlreadyCurrent(manifest.feedVersion)
         val staging = File(directory, "${target.name}.download")
         try {

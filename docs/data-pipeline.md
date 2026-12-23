@@ -24,7 +24,10 @@ The full build takes about 3 minutes on a Raspberry Pi 5.
   `rozklady-jazdy-i-lokalizacja-przystankow-gtfs-wersja-rozszerzona`. Every `.zip`
   resource is downloaded. File names end in `_<version>_<HHMM>.zip`. ZTM publishes
   about 11 partial feeds per day, each covering a few service dates, about 3 weeks
-  in total.
+  in total. ZTM sometimes publishes one version twice in a day (12373 and 12374 on
+  23 December 2026). Only the newest file of each version is used, because two files
+  with one version give duplicate trip ids. A failed download is tried 5 times, with
+  waits of 15, 30, 60 and 120 seconds.
 - **Fallback:** `https://mkuran.pl/gtfs/gzm.zip`, an already-merged feed. If it is
   more than 2 days old (going by `Last-Modified`), an alert is raised.
 
@@ -41,7 +44,8 @@ The full build takes about 3 minutes on a Raspberry Pi 5.
    trailing NBSP in a route URL that the validator rejected.
    `stop_times.shape_dist_traveled` is dropped: it is rounded to 0.1 km and caused
    29k `decreasing_or_equal_stop_time_distance` errors, and shapes carry no
-   distances anyway.
+   distances anyway. `stops.stop_url` is dropped: the package does not use it, and
+   one bad address (`…/przystanek//`) failed the build of 16 December 2026.
 6. `*_ext.txt` and `fare_attributes.txt` are not carried over.
 
 Any validator `ERROR` fails the source. Warnings are recorded in the manifest.

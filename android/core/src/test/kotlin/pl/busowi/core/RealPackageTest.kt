@@ -153,6 +153,37 @@ class RealPackageTest {
     }
 
     @Test
+    fun earlierJourneysLeaveNoGapOnTheRealPackage() {
+        assumeTrue(packagePath.isNotEmpty())
+        JdbcSqlDatabase.open(packagePath).use { database ->
+            val repository = TimetableRepository(database)
+            val stops = repository.stops()
+            val search = StopSearch(stops)
+            val planner = JourneyPlanner(repository, stops)
+            val day = busyDay(repository)
+            val before = instantOf(day, 17 * 3600)
+            listOf(
+                "katowice plac wolnosci" to "katowice rynek",
+                "gliwice centrum przesiadkowe" to "zabrze goethego",
+                "gliwice centrum przesiadkowe" to "sosnowiec dworzec pkp",
+            ).forEach { (from, to) ->
+                val origins = search.search(from).first().stopIds
+                val targets = search.search(to).first().stopIds
+                planner.planEarlier(origins, targets, before)
+                lateinit var earlier: List<Journey>
+                val millis = measureTimeMillis { earlier = planner.planEarlier(origins, targets, before) }
+                println("Before 17:00 $from -> $to: ${earlier.map { clock(secondsOf(day, it.departure)) + "->" + clock(secondsOf(day, it.arrival)) }} in $millis ms")
+                val gapStart = earlier.last().departure.plusSeconds(1)
+                val missed = generateSequence(gapStart) { it.plusSeconds(60) }.takeWhile { it < before }
+                    .flatMap { planner.plan(origins, targets, it, alternatives = 1) }
+                    .filter { it.rides.isNotEmpty() && it.departure < before && it.departure >= gapStart }
+                    .toList()
+                assertEquals("$from -> $to", emptyList<Journey>(), missed)
+            }
+        }
+    }
+
+    @Test
     fun tripKeysFindTheSameTripsInAnOlderRealPackage() {
         val olderPath = System.getenv("BUSOWI_OLDER_PACKAGE").orEmpty()
         assumeTrue(packagePath.isNotEmpty() && olderPath.isNotEmpty())

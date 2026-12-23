@@ -12,7 +12,7 @@ the data package every day, so there is no server to run.
 - Gate: package size and live-data URLs confirmed. Field comparison against real
   buses is still open (owner task).
 
-## Phase 1: Daily data pipeline (built 2026-12-11; gate open)
+## Phase 1: Daily data pipeline (done 2026-12-23)
 
 Details are in [data-pipeline.md](data-pipeline.md).
 
@@ -23,7 +23,11 @@ Details are in [data-pipeline.md](data-pipeline.md).
 - [x] The build fails on validator errors; the known ZTM data defects are cleaned
   during the merge.
 - [x] Manual `map` workflow: Silesia PMTiles extract from the Protomaps build.
-- [ ] Gate: a week of green daily builds (from 2026-12-12).
+- [x] Gate: a week of green daily builds (from 2026-12-12). All 12 scheduled runs from
+  12 to 23 December were green and published a package. Five of them used the mirror
+  (three source timeouts, two validator errors). Mirror builds count, because the
+  mirror is the planned fallback. The causes in our code were repaired on 23 December
+  (see Sources and Merge rules in [data-pipeline.md](data-pipeline.md)).
 
 ## Phase 2: Offline MVP (Android) (in progress)
 
@@ -63,6 +67,10 @@ live delays that keep updating, pulled forward from Phase 3.
 - [x] Repairs 2026-12-23: depart-at searches in the evening find trips of the next
   service day, and open or restored screens keep their trip, line and stop after
   a timetable update. Open: the same Android build and install test.
+- [x] Low repairs 2026-12-23: "Earlier" shows the journeys just before the first result,
+  a rebuilt package with the same feed version is installed, a skipped stop no longer
+  marks earlier stops as passed, and the line timetable puts the next night after the
+  evening. Open: the same Android build and install test.
 - [ ] Gate: departures match ZTM in spot checks; the planner is fast on a cheap phone.
 
 ## Phase 3: Live data and widget

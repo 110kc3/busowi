@@ -69,6 +69,26 @@ class SearchAndInstallerTest {
     }
 
     @Test
+    fun installsARebuiltPackageOfTheSameFeedVersion() {
+        installer("v1", "ids of 22 December".toByteArray()).update()
+        val rebuilt = installer("v1", "ids of 25 December".toByteArray())
+        assertEquals(InstallResult.Installed("v1"), rebuilt.update())
+        assertEquals("ids of 25 December", rebuilt.currentPackage()!!.readText())
+        assertEquals("ids of 22 December", rebuilt.previousPackage()!!.readText())
+        assertEquals(InstallResult.AlreadyCurrent("v1"), rebuilt.update())
+    }
+
+    @Test
+    fun replacesAPackageThatAnOlderAppVersionInstalled() {
+        temporary.newFile("v1.sqlite").writeText("old name")
+        temporary.newFile("current.txt").writeText("v1.sqlite")
+        val updated = installer("v1", "new name".toByteArray())
+        assertEquals(InstallResult.Installed("v1"), updated.update())
+        assertEquals("new name", updated.currentPackage()!!.readText())
+        assertEquals("old name", updated.previousPackage()!!.readText())
+    }
+
+    @Test
     fun rejectsPackagesWithWrongChecksum() {
         val broken = installer("v3", "three".toByteArray(), checksum = "00")
         assertThrows(IOException::class.java) { broken.update() }

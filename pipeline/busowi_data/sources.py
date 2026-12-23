@@ -15,7 +15,8 @@ CKAN_PACKAGE_URL = (
 )
 MIRROR_URL = "https://mkuran.pl/gtfs/gzm.zip"
 USER_AGENT = "busowi-data/1 (+https://github.com/110kc3/busowi)"
-ATTEMPTS = 3
+ATTEMPTS = 5
+FIRST_RETRY_DELAY_SECONDS = 15
 TIMEOUT_SECONDS = 120
 
 
@@ -37,7 +38,7 @@ def with_retries(action):
         except OSError:
             if attempt == ATTEMPTS:
                 raise
-            time.sleep(10 * attempt)
+            time.sleep(FIRST_RETRY_DELAY_SECONDS * 2 ** (attempt - 1))
 
 
 def fetch_json(url: str) -> dict:
@@ -69,11 +70,22 @@ def official_zip_urls(package: dict) -> list[str]:
     return urls
 
 
+def file_name(url: str) -> str:
+    return url.rsplit("/", 1)[-1]
+
+
+def newest_file_per_version(urls: list[str]) -> list[str]:
+    newest: dict[int, str] = {}
+    for url in sorted(urls, key=lambda url: file_name(url).lower()):
+        newest[version_from_filename(file_name(url))] = url
+    return list(newest.values())
+
+
 def download_official(directory: Path) -> list[SourceFeed]:
     directory.mkdir(parents=True, exist_ok=True)
     feeds = []
-    for url in official_zip_urls(fetch_json(CKAN_PACKAGE_URL)):
-        name = url.rsplit("/", 1)[-1]
+    for url in newest_file_per_version(official_zip_urls(fetch_json(CKAN_PACKAGE_URL))):
+        name = file_name(url)
         download(url, directory / name)
         feeds.append(SourceFeed(version_from_filename(name), directory / name))
     return feeds

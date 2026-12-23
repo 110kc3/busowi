@@ -21,15 +21,23 @@ object DelayResolver {
         val sequenced = update.stopTimeUpdates.filter { it.stopSequence != null }
         val exact = sequenced.firstOrNull { it.stopSequence == sequence }
         if (exact?.skipped == true) return LiveStatus.Skipped
-        val governing = sequenced.lastOrNull { it.stopSequence!! <= sequence && !it.noData && !it.skipped }
-        val delay = governing?.let { it.departureDelay ?: it.arrivalDelay }
+        val governing = governingUpdate(sequenced, sequence)
+        val delay = governing?.delaySeconds
         return when {
             delay != null -> LiveStatus.Live(delay)
-            governing == null && sequenced.any { it.stopSequence!! > sequence && !it.noData } -> LiveStatus.Departed
+            governing == null && sequenced.any { it.stopSequence!! > sequence && !it.noData && !it.skipped } -> LiveStatus.Departed
             update.tripDelay != null -> LiveStatus.Live(update.tripDelay)
             else -> LiveStatus.Scheduled
         }
     }
+
+    fun delaySecondsAt(update: TripUpdate?, sequence: Int): Int? =
+        update?.let { governingUpdate(it.stopTimeUpdates.filter { stop -> stop.stopSequence != null }, sequence)?.delaySeconds ?: it.tripDelay }
+
+    private fun governingUpdate(sequenced: List<StopTimeUpdate>, sequence: Int): StopTimeUpdate? =
+        sequenced.lastOrNull { it.stopSequence!! <= sequence && !it.noData && !it.skipped }
+
+    private val StopTimeUpdate.delaySeconds: Int? get() = departureDelay ?: arrivalDelay
 }
 
 data class LiveDeparture(val departure: ScheduledDeparture, val status: LiveStatus) {

@@ -23,7 +23,9 @@ JVM 17 bytecode without a Gradle toolchain. The optional variables run
   at most every 6 hours, or when you tap the update button on the About screen.
 - The download is checked against its sha256, unpacked, opened as a test, and
   only then made current through an atomic pointer file (`current.txt`). The
-  previous package is kept (`previous.txt`). If the current one won't open, the
+  previous package is kept (`previous.txt`). The installed file name holds the
+  feed version and the start of the sha256, so a rebuild of the same feed is also
+  installed. The daily rebuild matters: it holds the live trip ids for only 3 days. If the current one won't open, the
   app falls back to the previous one.
 - A manifest with a newer `schema_version` than the app supports is not
   installed; the About screen asks for an app update instead.
@@ -53,7 +55,8 @@ JVM 17 bytecode without a Gradle toolchain. The optional variables run
 - **Lines**: badge grid grouped into trams, trolleybuses, metrolines (M), buses,
   night lines and others. A line shows its route variants (patterns with
   identical stops are merged) as a timeline, a swap-direction button, and per
-  stop a full-day timetable grouped by hour with a date picker.
+  stop a full-day timetable grouped by service-day hour with a date picker. Trips
+  after midnight come last, under the date of the next day.
 - **Map**: MapLibre with all stops (from zoom 12.5) and live vehicles from
   `vehiclePositions`, polled every 15 s while the map is visible. Tapping a
   vehicle opens its trip, tapping a stop opens its board. "My location" centres
@@ -121,6 +124,9 @@ is skipped unless `BUSOWI_PACKAGE` is set and an Android SDK is available.
 - `DelayResolver` rules for a departure at stop sequence `k`:
   - The trip is canceled or deleted → **canceled**.
   - The update for exactly `k` says SKIPPED → **stop skipped**.
+  - A skipped stop counts as passed only when the scheduled time plus the delay of the
+    previous stops is over. It is never the next stop, and a skip alone does not mean
+    that the vehicle has left.
   - Otherwise the latest stop update at or before `k` sets the delay
     (departure delay first, then arrival delay). It is shown as **+N min**,
     **on time** or **early**.
@@ -153,8 +159,10 @@ is skipped unless `BUSOWI_PACKAGE` is set and an Android SDK is available.
   its real start, so daylight saving changes do not shift night trips.
 - Walking transfers go to stops within 400 m, at 1.2 m/s with a 1.25 detour
   factor. Changing vehicles needs 60 s.
-- Four options per search; "earlier" searches from 90 minutes before the first
-  result, "later" from just after the last one.
+- Four options per search. "Later" searches from just after the last result.
+  "Earlier" (`planEarlier`) collects every useful departure in the 30 minutes before
+  the first result, widens to 60 and 90 minutes until there are three, and shows the
+  latest three.
 - Measured on the Pi 5 with the 2026-12-11 package: 569k connections load in
   about 1.0 s, and a Gliwice → Sosnowiec query takes about 70 ms.
 - Measured on the Pi 5 with the 2026-12-22 package (six stop pairs, deadlines

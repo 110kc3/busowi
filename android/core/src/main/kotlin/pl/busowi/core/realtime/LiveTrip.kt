@@ -25,6 +25,7 @@ object LiveTrip {
             val scheduledDeparture = instantOf(details.serviceDate, stop.departureSeconds)
             val expected = when (status) {
                 is LiveStatus.Live -> scheduledDeparture.plusSeconds(status.delaySeconds.toLong())
+                LiveStatus.Skipped -> scheduledDeparture.plusSeconds((DelayResolver.delaySecondsAt(update, stop.sequence) ?: 0).toLong())
                 else -> scheduledDeparture
             }
             LiveTripStop(
@@ -41,5 +42,5 @@ object LiveTrip {
     }
 
     fun nextStopIndex(stops: List<LiveTripStop>): Int? =
-        stops.indexOfFirst { !it.passed }.takeIf { it >= 0 && stops.any { stop -> stop.passed } }
+        stops.indexOfFirst { !it.passed && it.status != LiveStatus.Skipped }.takeIf { it >= 0 && stops.any { stop -> stop.passed } }
 }
