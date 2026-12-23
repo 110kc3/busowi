@@ -109,6 +109,15 @@ with the latest real package. CI downloads the package from `data-latest`, runs
 `:app:recordRoborazziDebug` and uploads `busowi-screenshots`. Locally the test
 is skipped unless `BUSOWI_PACKAGE` is set and an Android SDK is available.
 
+A compile error or a failed test in this step makes the run red. The step runs
+last, after the debug APK is uploaded, so the APK of a red run is still
+available. The screenshots made before the failure and the test reports
+(`core-test-reports`) are uploaded too. There is no emulator: Robolectric runs
+on the JVM. The package download is a separate step, so a red
+"Fetch the latest timetable package" step means a download problem and a red
+"Render screenshots" step normally means a real failure. A Maven download error
+can also stop that step; its log then names the dependency, and a rerun is enough.
+
 ## Live delays
 
 - `RealtimeClient` downloads `tripUpdates` (about 90 KB of protobuf). A small

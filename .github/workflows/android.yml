@@ -43,8 +43,6 @@ jobs:
           gunzip "$RUNNER_TEMP"/package/*.sqlite.gz
           echo "BUSOWI_PACKAGE=$(ls "$RUNNER_TEMP"/package/*.sqlite | head -n 1)" >> "$GITHUB_ENV"
       - name: Render screenshots
-        id: screenshots
-        continue-on-error: true
         run: ./gradlew --no-daemon :app:recordRoborazziDebug
       - name: Keep screenshots
         if: always()
@@ -55,7 +53,7 @@ jobs:
           retention-days: 14
           if-no-files-found: ignore
       - name: Keep test reports
-        if: failure() || steps.screenshots.outcome == 'failure'
+        if: failure()
         uses: actions/upload-artifact@v7
         with:
           name: core-test-reports
